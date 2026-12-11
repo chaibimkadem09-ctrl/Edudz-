@@ -9,32 +9,55 @@ export async function GET() {
 
   if (!url || !key) {
     return NextResponse.json(
-      { success: false, message: "إعدادات الخادم غير مكتملة" },
+      {
+        success: false,
+        message: "إعدادات الخادم غير مكتملة",
+        missingUrl: !url,
+        missingServiceKey: !key,
+      },
       { status: 500 }
     );
   }
 
-  const supabase = createClient(url, key, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-  });
+  try {
+    const supabase = createClient(url, key, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    });
 
-  const { error } = await supabase
-    .from("discovery_sources")
-    .select("id")
-    .limit(1);
+    const { error } = await supabase
+      .from("discovery_sources")
+      .select("id")
+      .limit(1);
 
-  if (error) {
+    if (error) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "فشل الاتصال بقاعدة البيانات",
+          details: error.message,
+          code: error.code,
+          hint: error.hint,
+        },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "EduDz Scout متصل بقاعدة البيانات بنجاح",
+    });
+  } catch (error) {
     return NextResponse.json(
-      { success: false, message: "تعذر الاتصال بقاعدة البيانات" },
+      {
+        success: false,
+        message: "حدث خطأ غير متوقع",
+        details:
+          error instanceof Error ? error.message : "Unknown error",
+      },
       { status: 500 }
     );
   }
-
-  return NextResponse.json({
-    success: true,
-    message: "EduDz Scout متصل بقاعدة البيانات",
-  });
-}
+      }
