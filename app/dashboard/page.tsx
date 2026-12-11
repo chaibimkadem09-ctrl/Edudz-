@@ -2,7 +2,35 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { supabase } from "../../lib/supabase";
+
+const services = [
+  {
+    icon: "📚",
+    title: "المكتبة التعليمية",
+    description: "الدروس والمذكرات والاختبارات لجميع الأطوار.",
+    href: "/resources",
+  },
+  {
+    icon: "🤖",
+    title: "مساعد الذكاء الاصطناعي",
+    description: "تحضير الدروس وإنشاء التمارين والاختبارات.",
+    href: "/ai",
+  },
+  {
+    icon: "🎓",
+    title: "فضاء الترسيم",
+    description: "موارد ووثائق مهنية لمرافقة الأستاذ.",
+    href: "/tenure",
+  },
+  {
+    icon: "👤",
+    title: "ملفي الشخصي",
+    description: "إدارة معلوماتك المهنية وحسابك.",
+    href: "/profile",
+  },
+];
 
 export default function Dashboard() {
   const router = useRouter();
@@ -44,42 +72,11 @@ export default function Dashboard() {
     router.replace("/login");
   }
 
-  const cards = [
-    {
-      icon: "📚",
-      title: "المكتبة التعليمية",
-      desc: "مذكرات ودروس ومواضيع لجميع الأطوار التعليمية.",
-      color: "#e8f1ff",
-      status: "قريباً",
-    },
-    {
-      icon: "🤖",
-      title: "مساعد الذكاء الاصطناعي",
-      desc: "إعداد الدروس والاختبارات وتعديل الوثائق التربوية.",
-      color: "#e9f8ef",
-      status: "قريباً",
-    },
-    {
-      icon: "🎓",
-      title: "فضاء الترسيم",
-      desc: "دروس نموذجية ووثائق وأعمال موجهة للأساتذة.",
-      color: "#fff2df",
-      status: "قريباً",
-    },
-    {
-      icon: "👤",
-      title: "ملفي الشخصي",
-      desc: "إدارة معلومات حسابك وإعداداتك الشخصية.",
-      color: "#f2eaff",
-      status: "قريباً",
-    },
-  ];
-
   if (loading) {
     return (
-      <div style={{ textAlign: "center", padding: 80, direction: "rtl" }}>
-        جارٍ تحميل لوحة التحكم...
-      </div>
+      <main dir="rtl" style={styles.loading}>
+        جارٍ تحميل فضائك المهني...
+      </main>
     );
   }
 
@@ -100,43 +97,33 @@ export default function Dashboard() {
 
       <section style={styles.welcome}>
         <div>
-          <p style={{ margin: 0, color: "#dce9ff" }}>
-            مرحباً بك في فضائك التعليمي
-          </p>
-          <h2 style={{ fontSize: 27, margin: "12px 0" }}>
-            أهلاً بك، {name} 👋
-          </h2>
-          <p style={{ margin: 0, lineHeight: 1.8 }}>
-            كل الأدوات والموارد التي تحتاجها في مسارك المهني تجدها هنا.
-          </p>
+          <p>فضاؤك المهني والتربوي</p>
+          <h2>مرحباً بك، {name} 👋</h2>
+          <p>اختر الخدمة التي تريد استعمالها.</p>
         </div>
-        <div style={styles.welcomeIcon}>🎓</div>
+        <div style={{ fontSize: 60 }}>🎓</div>
       </section>
 
-      <section style={styles.section}>
-        <h2 style={styles.sectionTitle}>فضاؤك المهني</h2>
-        <p style={styles.sectionDesc}>
-          اختر الخدمة التي تريد الوصول إليها.
+      <section style={styles.content}>
+        <h2>خدمات EduDz</h2>
+        <p style={{ color: "#718096" }}>
+          جميع أدوات الأستاذ في مكان واحد.
         </p>
 
         <div style={styles.grid}>
-          {cards.map((card, index) => (
-            <div key={index} style={styles.card}>
-              <div
-                style={{
-                  ...styles.icon,
-                  background: card.color,
-                }}
-              >
-                {card.icon}
-              </div>
-
-              <h3 style={styles.cardTitle}>{card.title}</h3>
-
-              <p style={styles.cardDesc}>{card.desc}</p>
-
-              <span style={styles.badge}>{card.status}</span>
-            </div>
+          {services.map((service) => (
+            <Link
+              href={service.href}
+              key={service.href}
+              style={styles.card}
+            >
+              <div style={styles.icon}>{service.icon}</div>
+              <h3>{service.title}</h3>
+              <p>{service.description}</p>
+              <span style={styles.open}>
+                الدخول إلى القسم ←
+              </span>
+            </Link>
           ))}
         </div>
       </section>
@@ -154,18 +141,22 @@ const styles: { [key: string]: React.CSSProperties } = {
   page: {
     minHeight: "100vh",
     background: "#f5f7fb",
-    color: "#1d2b45",
+    color: "#20334d",
     fontFamily: "Arial, sans-serif",
   },
+  loading: {
+    textAlign: "center",
+    padding: 80,
+    direction: "rtl",
+  },
   header: {
-    background: "#ffffff",
+    background: "white",
     padding: "18px 6%",
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
     flexWrap: "wrap",
     gap: 15,
-    boxShadow: "0 2px 12px #0000000a",
   },
   logo: {
     color: "#1764b0",
@@ -176,7 +167,7 @@ const styles: { [key: string]: React.CSSProperties } = {
   tagline: {
     color: "#718096",
     fontSize: 12,
-    margin: "5px 0 0",
+    margin: "5px 0",
   },
   logout: {
     background: "#fff0f0",
@@ -185,86 +176,54 @@ const styles: { [key: string]: React.CSSProperties } = {
     borderRadius: 9,
     padding: "12px 18px",
     cursor: "pointer",
-    fontWeight: 700,
   },
   welcome: {
     margin: "30px auto",
     width: "88%",
     maxWidth: 1100,
-    padding: "35px",
+    padding: 30,
     borderRadius: 20,
-    background: "linear-gradient(120deg, #124b83, #287fc4)",
+    background: "linear-gradient(120deg,#124b83,#287fc4)",
     color: "white",
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: 20,
-    boxSizing: "border-box",
   },
-  welcomeIcon: {
-    fontSize: 65,
-  },
-  section: {
+  content: {
     width: "88%",
     maxWidth: 1100,
     margin: "45px auto",
   },
-  sectionTitle: {
-    fontSize: 24,
-    marginBottom: 8,
-  },
-  sectionDesc: {
-    color: "#718096",
-    marginBottom: 25,
-  },
   grid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))",
     gap: 20,
+    marginTop: 25,
   },
   card: {
     background: "white",
     borderRadius: 16,
-    padding: 23,
-    boxShadow: "0 5px 20px #1d2b450c",
+    padding: 24,
+    textDecoration: "none",
+    color: "#20334d",
+    boxShadow: "0 5px 20px #0000000c",
     border: "1px solid #edf0f5",
   },
   icon: {
-    width: 58,
-    height: 58,
-    borderRadius: 14,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: 29,
+    fontSize: 38,
   },
-  cardTitle: {
-    fontSize: 18,
-    margin: "18px 0 10px",
-  },
-  cardDesc: {
-    color: "#718096",
-    lineHeight: 1.8,
-    fontSize: 14,
-    minHeight: 55,
-  },
-  badge: {
-    display: "inline-block",
-    marginTop: 12,
-    padding: "7px 13px",
-    borderRadius: 20,
-    background: "#eef4fb",
+  open: {
+    display: "block",
     color: "#1764b0",
-    fontSize: 12,
     fontWeight: 700,
+    marginTop: 20,
   },
   footer: {
     textAlign: "center",
     padding: 30,
-    background: "#ffffff",
+    background: "white",
     color: "#718096",
     marginTop: 60,
-    lineHeight: 1.8,
   },
 };
