@@ -2,75 +2,120 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function getClients() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !anonKey || !serviceKey) {
+    throw new Error("إعدادات Supabase غير مكتملة");
+  }
+
+  return {
+    authClient: createClient(url, anonKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    }),
+    adminClient: createClient(url, serviceKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    }),
+  };
+}
 
 async function getAdmin(request: NextRequest) {
-  const token = request.headers
-    .get("authorization")
-    ?.replace(/^Bearer\s+/i, "");
+  const authorization = request.headers.get("authorization");
 
-  if (!token) return null;
+  if (!authorization?.startsWith("Bearer ")) {
+    return { client: null, error: "رمز الدخول غير موجود" };
+  }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+  const token = authorization.slice(7).trim();
 
-  if (!url || !anonKey || !serviceKey) return null;
+  if (!token) {
+    return { client: null, error: "رمز الدخول فارغ" };
+  }
 
-  const authClient = createClient(url, anonKey);
-  const { data: userData, error: authError } =
-    await authClient.auth.getUser(token);
+  const { authClient, adminClient } = getClients();
 
-  if (authError || !userData.user) return null;
+  const { data, error } = await authClient.auth.getUser(token);
 
-  const adminClient = createClient(url, serviceKey);
+  if (error || !data.user) {
+    return { client: null, error: "جلسة الدخول غير صالحة، سجل الدخول مجددًا" };
+  }
 
-  const { data: profile, error } = await adminClient
+  const { data: profile, error: profileError } = await adminClient
     .from("profiles")
     .select("role")
-    .eq("id", userData.user.id)
-    .single();
+    .eq("id", data.user.id)
+    .maybeSingle();
 
-  if (error || profile?.role !== "admin") return null;
+  if (profileError) {
+    return { client: null, error: "تعذر التحقق من صلاحيات الحساب" };
+  }
 
-  return adminClient;
+  if (profile?.role !== "admin") {
+    return { client: null, error: "هذا الحساب لا يملك صلاحية المشرف" };
+  }
+
+  return { client: adminClient, error: null };
 }
 
 export async function GET(request: NextRequest) {
-  const supabase = await getAdmin(request);
+  try {
+    const { client, error } = await getAdmin(request);
 
-  if (!supabase) {
+    if (!client) {
+      return NextResponse.json(
+        { success: false, message: error },
+        { status: 401 }
+      );
+    }
+
+    const { data, error: dbError } = await client
+      .from("discovery_sources")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (dbError) {
+      return NextResponse.json(
+        { success: false, message: dbError.message },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      sources: data || [],
+    });
+  } catch (error) {
     return NextResponse.json(
-      { success: false, message: "غير مصرح بالدخول" },
-      { status: 401 }
-    );
-  }
-
-  const { data, error } = await supabase
-    .from("discovery_sources")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    return NextResponse.json(
-      { success: false, message: error.message },
+      {
+        success: false,
+        message: error instanceof Error ? error.message : "خطأ غير معروف",
+      },
       { status: 500 }
     );
   }
-
-  return NextResponse.json({ success: true, sources: data });
 }
 
 export async function POST(request: NextRequest) {
-  const supabase = await getAdmin(request);
-
-  if (!supabase) {
-    return NextResponse.json(
-      { success: false, message: "غير مصرح بالدخول" },
-      { status: 401 }
-    );
-  }
-
   try {
+    const { client, error } = await getAdmin(request);
+
+    if (!client) {
+      return NextResponse.json(
+        { success: false, message: error },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
 
     const name = String(body.name || "").trim();
@@ -79,7 +124,7 @@ export async function POST(request: NextRequest) {
 
     if (!name || !url || !platform) {
       return NextResponse.json(
-        { success: false, message: "يرجى إدخال الاسم والرابط والمنصة" },
+        { success: false, message: "يرجى إدخال البيانات المطلوبة" },
         { status: 400 }
       );
     }
@@ -93,7 +138,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data, error } = await supabase
+    const { data, error: insertError } = await client
       .from("discovery_sources")
       .insert({
         id: crypto.randomUUID(),
@@ -109,18 +154,25 @@ export async function POST(request: NextRequest) {
       .select()
       .single();
 
-    if (error) {
+    if (insertError) {
       return NextResponse.json(
-        { success: false, message: error.message },
+        { success: false, message: insertError.message },
         { status: 500 }
       );
     }
 
-    return NextResponse.json({ success: true, source: data });
-  } catch {
+    return NextResponse.json({
+      success: true,
+      message: "تمت إضافة المصدر بنجاح",
+      source: data,
+    });
+  } catch (error) {
     return NextResponse.json(
-      { success: false, message: "تعذر معالجة الطلب" },
-      { status: 400 }
+      {
+        success: false,
+        message: error instanceof Error ? error.message : "حدث خطأ",
+      },
+      { status: 500 }
     );
   }
-    }
+         }
