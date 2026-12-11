@@ -1,229 +1,171 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+"use client";
 
-export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+export default function ScoutPage() {
+  const [sources, setSources] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [stats, setStats] = useState<any>(null);
 
-const db = createClient(url, key);
+  async function loadSources() {
+    const { data } = await supabase
+      .from("discovery_sources")
+      .select("*")
+      .order("created_at", { ascending: false });
 
-const SEARCH_ENGINES = [
-  "https://www.google.com/search?q=",
-  "https://www.bing.com/search?q=",
-  "https://html.duckduckgo.com/html/?q=",
-];
-
-const QUERIES = [
-  "مذكرات التعليم الابتدائي الجزائر PDF",
-  "مذكرات التعليم المتوسط الجزائر PDF",
-  "مذكرات التعليم الثانوي الجزائر PDF",
-  "اختبارات الفصل الأول الجزائر PDF",
-  "اختبارات الفصل الثاني الجزائر PDF",
-  "مواضيع وحلول البكالوريا الجزائر PDF",
-  "دروس الرياضيات الجزائر PDF",
-  "دروس اللغة العربية الجزائر PDF",
-  "دروس العلوم الطبيعية الجزائر PDF",
-  "دروس الفيزياء الجزائر PDF",
-  "التدرجات السنوية وزارة التربية الجزائر",
-  "المناهج التعليمية الجزائر PDF",
-  "التعليم التحضيري الجزائر موارد تربوية",
-  "وثائق الأستاذ الجزائري",
-];
-
-async function isAdmin(request: NextRequest) {
-  const token = request.headers
-    .get("authorization")
-    ?.replace(/^Bearer\s+/i, "");
-
-  if (!token) return false;
-
-  const auth = createClient(url, anon);
-  const { data, error } = await auth.auth.getUser(token);
-
-  if (error || !data.user) return false;
-
-  const { data: profile } = await db
-    .from("profiles")
-    .select("role")
-    .eq("id", data.user.id)
-    .single();
-
-  return profile?.role === "admin";
-}
-
-function decode(value: string) {
-  return value
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">");
-}
-
-function extractLinks(html: string) {
-  const links = new Set<string>();
-
-  const regex = /href=["'](https?:\/\/[^"' ]+)["']/gi;
-  let match;
-
-  while ((match = regex.exec(html)) !== null) {
-    let link = decode(match[1]);
-
-    if (
-      !link.includes("google.com/search") &&
-      !link.includes("bing.com/search") &&
-      !link.includes("duckduckgo.com")
-    ) {
-      links.add(link);
-    }
+    setSources(data || []);
   }
 
-  return [...links];
-}
+  useEffect(() => {
+    loadSources();
+  }, []);
 
-function getTitle(html: string) {
-  const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  return match
-    ? decode(match[1].replace(/<[^>]+>/g, "").trim())
-    : "مورد تربوي مكتشف";
-}
-
-function classify(title: string, url: string) {
-  const text = (title + " " + url).toLowerCase();
-
-  if (text.includes("رياضيات")) return "الرياضيات";
-  if (text.includes("فيزياء")) return "الفيزياء";
-  if (text.includes("علوم")) return "العلوم الطبيعية";
-  if (text.includes("عربية")) return "اللغة العربية";
-  if (text.includes("فرنسية")) return "اللغة الفرنسية";
-
-  return "غير مصنف";
-}
-
-async function searchWeb(query: string) {
-  const results: string[] = [];
-
-  for (const engine of SEARCH_ENGINES) {
-    try {
-      const response = await fetch(
-        engine + encodeURIComponent(query),
-        {
-          headers: {
-            "User-Agent": "Mozilla/5.0 EduDz Educational Research",
-          },
-          signal: AbortSignal.timeout(9000),
-          cache: "no-store",
-        }
-      );
-
-      if (!response.ok) continue;
-
-      const html = await response.text();
-      results.push(...extractLinks(html));
-
-    } catch {
-      continue;
-    }
-  }
-
-  return [...new Set(results)];
-}
-
-export async function POST(request: NextRequest) {
-  if (!(await isAdmin(request))) {
-    return NextResponse.json(
-      { error: "غير مصرح لك بتشغيل المحرك" },
-      { status: 403 }
-    );
-  }
-
-  const { data: sources } = await db
-    .from("discovery_sources")
-    .select("*")
-    .eq("is_enabled", true);
-
-  const allResults = [];
-  let saved = 0;
-  let failed = 0;
-
-  for (const query of QUERIES) {
-    const { data: run } = await db
-      .from("discovery_runs")
-      .insert({
-        status: "running",
-        resources_found: 0,
-      })
-      .select()
-      .single();
-
-    let found = 0;
+  async function runScout() {
+    setLoading(true);
+    setMessage("جاري تشغيل محرك EduDz Scout...");
 
     try {
-      const links = await searchWeb(query);
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
 
-      for (const link of links.slice(0, 20)) {
-        if (!/^https:\/\//i.test(link)) continue;
-
-        const title = link.split("/").pop()?.slice(0, 180)
-          || "مورد تربوي مكتشف";
-
-        const subject = classify(title, link);
-
-        const { error } = await db
-          .from("discovered_resources")
-          .upsert(
-            {
-              title,
-              source_url: link,
-              platform: "web",
-              subject,
-              description: `اكتشفه EduDz Scout بواسطة البحث عن: ${query}`,
-              rights_status: "pending",
-              review_status: "pending",
-            },
-            {
-              onConflict: "source_url",
-              ignoreDuplicates: true,
-            }
-          );
-
-        if (!error) {
-          found++;
-          saved++;
-        }
+      if (!token) {
+        throw new Error("يرجى تسجيل الدخول مجدداً");
       }
 
-    } catch {
-      failed++;
-    }
+      const response = await fetch("/api/scout/run", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
-    if (run?.id) {
-      await db
-        .from("discovery_runs")
-        .update({
-          status: "completed",
-          resources_found: found,
-          finished_at: new Date().toISOString(),
-        })
-        .eq("id", run.id);
-    }
+      const result = await response.json();
 
-    allResults.push({
-      query,
-      resources_found: found,
-    });
+      if (!response.ok) {
+        throw new Error(result.error || "فشل تشغيل المحرك");
+      }
+
+      setStats(result);
+      setMessage("اكتملت عملية البحث بنجاح.");
+    } catch (error: any) {
+      setMessage(error.message || "حدث خطأ أثناء البحث");
+    } finally {
+      setLoading(false);
+    }
   }
 
-  return NextResponse.json({
-    success: true,
-    message: "انتهت عملية البحث",
-    queries_count: QUERIES.length,
-    sources_registered: sources?.length || 0,
-    resources_discovered: saved,
-    failed_operations: failed,
-    results: allResults,
-  });
-}
+  return (
+    <main dir="rtl" className="min-h-screen bg-slate-100 p-5">
+      <div className="mx-auto max-w-6xl">
+
+        <header className="mb-8 rounded-2xl bg-gradient-to-l from-blue-950 to-blue-700 p-7 text-white shadow-lg">
+          <h1 className="text-3xl font-black">
+            EduDz Scout
+          </h1>
+          <p className="mt-2 text-blue-100">
+            محرك اكتشاف وجمع الموارد التعليمية الجزائرية
+          </p>
+        </header>
+
+        <section className="mb-7 rounded-2xl bg-white p-6 shadow">
+          <h2 className="mb-3 text-xl font-bold text-slate-800">
+            مركز البحث الذكي
+          </h2>
+
+          <p className="mb-5 text-slate-500">
+            تشغيل عمليات البحث عن الدروس والمذكرات والاختبارات
+            والموارد التربوية من المصادر المتاحة.
+          </p>
+
+          <button
+            onClick={runScout}
+            disabled={loading}
+            className="rounded-xl bg-blue-700 px-8 py-4 font-bold text-white shadow transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {loading
+              ? "جاري البحث..."
+              : "تشغيل البحث الشامل الآن"}
+          </button>
+
+          {message && (
+            <div className="mt-5 rounded-xl bg-blue-50 p-4 font-semibold text-blue-900">
+              {message}
+            </div>
+          )}
+        </section>
+
+        {stats && (
+          <section className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="rounded-xl bg-white p-5 shadow">
+              <p className="text-slate-500">عمليات البحث</p>
+              <strong className="text-3xl text-blue-800">
+                {stats.queries_count ?? 0}
+              </strong>
+            </div>
+
+            <div className="rounded-xl bg-white p-5 shadow">
+              <p className="text-slate-500">الموارد المكتشفة</p>
+              <strong className="text-3xl text-green-700">
+                {stats.resources_discovered ?? 0}
+              </strong>
+            </div>
+
+            <div className="rounded-xl bg-white p-5 shadow">
+              <p className="text-slate-500">العمليات المتعثرة</p>
+              <strong className="text-3xl text-red-600">
+                {stats.failed_operations ?? 0}
+              </strong>
+            </div>
+          </section>
+        )}
+
+        <section className="rounded-2xl bg-white p-6 shadow">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-bold">
+              مصادر البحث المسجلة
+            </h2>
+
+            <a
+              href="/admin/scout/runs"
+              className="rounded-lg bg-slate-100 px-4 py-2 text-blue-800"
+            >
+              سجل العمليات
+            </a>
+          </div>
+
+          {sources.length === 0 ? (
+            <p className="text-slate-500">
+              لا توجد مصادر مسجلة.
+            </p>
+          ) : (
+            sources.map((source) => (
+              <div
+                key={source.id}
+                className="mb-3 rounded-xl border border-slate-200 p-4"
+              >
+                <h3 className="font-bold text-slate-800">
+                  {source.name}
+                </h3>
+
+                <p className="mt-1 break-all text-sm text-slate-500">
+                  {source.url}
+                </p>
+
+                <span className={
+                  source.is_enabled
+                    ? "text-sm font-bold text-green-700"
+                    : "text-sm text-red-600"
+                }>
+                  {source.is_enabled ? "● مفعّل" : "● معطّل"}
+                </span>
+              </div>
+            ))
+          )}
+        </section>
+
+      </div>
+    </main>
+  );
+      }
