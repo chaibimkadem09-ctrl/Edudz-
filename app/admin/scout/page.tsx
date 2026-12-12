@@ -1,354 +1,321 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { createClient } from "@supabase/supabase-js";
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+);
 
 type Resource = {
-id: string;
-title: string;
-source_url: string;
-description: string | null;
-stage: string | null;
-level: string | null;
-subject: string | null;
-resource_type: string | null;
-review_status: string;
-rights_status: string;
-discovered_at: string;
+  id: string;
+  title: string;
+  description?: string;
+  source_url?: string;
+  file_url?: string;
+  platform?: string;
+  stage?: string;
+  level?: string;
+  subject?: string;
+  resource_type?: string;
+  review_status: string;
+  rights_status?: string;
 };
 
 export default function ScoutPage() {
-const [resources, setResources] = useState<Resource[]>([]);
-const [sources, setSources] = useState<any[]>([]);
-const [loading, setLoading] = useState(false);
-const [savingId, setSavingId] = useState<string | null>(null);
-const [message, setMessage] = useState("");
-const [stats, setStats] = useState<any>(null);
+  const [resources, setResources] = useState<Resource[]>([]);
+  const [sources, setSources] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
-async function getToken() {
-const { data, error } = await supabase.auth.getSession();
+  async function loadData() {
+    setLoading(true);
+    setError("");
 
-if (error || !data.session?.access_token) {
-  throw new Error("انتهت جلسة الدخول، يرجى تسجيل الدخول مجدداً.");
-}
+    try {
+      const { data: sessionData, error: sessionError } =
+        await supabase.auth.getSession();
 
-return data.session.access_token;
-
-}
-
-async function loadData() {
-try {
-const token = await getToken();
-
-  const [resourceResponse, sourceResponse] = await Promise.all([
-    fetch("/api/scout/resources", {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-      cache: "no-store",
-    }),
-    fetch("/api/scout/sources", {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-      cache: "no-store",
-    }),
-  ]);
-
-  const resourceResult = await resourceResponse.json();
-  const sourceResult = await sourceResponse.json();
-
-  if (!resourceResponse.ok || !resourceResult.success) {
-    throw new Error(
-      resourceResult.message || "تعذر تحميل الموارد"
-    );
-  }
-
-  setResources(resourceResult.resources || []);
-  setSources(
-    sourceResult.success ? sourceResult.sources || [] : []
-  );
-
-} catch (error: any) {
-  setMessage("تعذر تحميل البيانات: " + error.message);
-}
-
-}
-
-useEffect(() => {
-loadData();
-}, []);
-
-async function runScout() {
-setLoading(true);
-setMessage("جاري تشغيل محرك EduDz Scout...");
-
-try {
-  const token = await getToken();
-
-  const response = await fetch("/api/scout/run", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  const result = await response.json();
-
-  if (!response.ok) {
-    throw new Error(result.error || result.message || "فشل تشغيل المحرك");
-  }
-
-  setStats(result);
-  setMessage("اكتملت عملية البحث بنجاح.");
-  await loadData();
-} catch (error: any) {
-  setMessage(error.message || "حدث خطأ أثناء البحث");
-} finally {
-  setLoading(false);
-}
-
-}
-
-async function reviewResource(
-id: string,
-status: "approved" | "rejected"
-) {
-setSavingId(id);
-setMessage("");
-
-try {
-  const token = await getToken();
-
-  const response = await fetch("/api/scout/resources", {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      id,
-      review_status: status,
-    }),
-  });
-
-  const result = await response.json();
-
-  if (!response.ok || !result.success) {
-    throw new Error(result.message || "تعذر تحديث المورد");
-  }
-
-  setMessage(
-    status === "approved"
-      ? "تم قبول المورد بنجاح."
-      : "تم رفض المورد."
-  );
-
-  await loadData();
-} catch (error: any) {
-  setMessage("تعذر تحديث حالة المورد: " + error.message);
-} finally {
-  setSavingId(null);
-}
-
-}
-
-const pendingResources = resources.filter(
-(item) => item.review_status === "pending"
-);
-
-return (
-<main dir="rtl" className="min-h-screen bg-slate-100 p-5">
-<div className="mx-auto max-w-6xl">
-
-    <header className="mb-8 rounded-2xl bg-gradient-to-l from-blue-950 to-blue-700 p-7 text-white shadow-lg">
-      <h1 className="text-3xl font-black">EduDz Scout</h1>
-      <p className="mt-2 text-blue-100">
-        محرك اكتشاف ومراجعة الموارد التعليمية الجزائرية
-      </p>
-    </header>
-
-    <section className="mb-7 rounded-2xl bg-white p-6 shadow">
-      <h2 className="mb-3 text-xl font-bold text-slate-800">
-        مركز البحث
-      </h2>
-
-      <p className="mb-5 text-slate-500">
-        تشغيل عمليات البحث عن الموارد التعليمية.
-      </p>
-
-      <button
-        onClick={runScout}
-        disabled={loading}
-        className="rounded-xl bg-blue-700 px-8 py-4 font-bold text-white disabled:opacity-50"
-      >
-        {loading ? "جاري البحث..." : "تشغيل البحث الشامل الآن"}
-      </button>
-
-      {message && (
-        <div className="mt-5 rounded-xl bg-blue-50 p-4 font-semibold text-blue-900">
-          {message}
-        </div>
-      )}
-    </section>
-
-    {stats && (
-      <section className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-xl bg-white p-5 shadow">
-          <p className="text-slate-500">عمليات البحث</p>
-          <strong className="text-3xl text-blue-800">
-            {stats.queries_count ?? 0}
-          </strong>
-        </div>
-
-        <div className="rounded-xl bg-white p-5 shadow">
-          <p className="text-slate-500">الموارد المكتشفة</p>
-          <strong className="text-3xl text-green-700">
-            {stats.resources_discovered ?? 0}
-          </strong>
-        </div>
-
-        <div className="rounded-xl bg-white p-5 shadow">
-          <p className="text-slate-500">العمليات المتعثرة</p>
-          <strong className="text-3xl text-red-600">
-            {stats.failed_operations ?? 0}
-          </strong>
-        </div>
-      </section>
-    )}
-
-    <section className="mb-7 rounded-2xl bg-white p-6 shadow">
-      <div className="mb-5 flex flex-wrap justify-between gap-3">
-        <h2 className="text-xl font-bold">
-          مراجعة الموارد المكتشفة
-        </h2>
-
-        <span className="rounded-lg bg-amber-100 px-4 py-2 font-bold text-amber-800">
-          في انتظار المراجعة: {pendingResources.length}
-        </span>
-      </div>
-
-      {resources.length === 0 ? (
-        <p className="text-slate-500">
-          لا توجد موارد محفوظة حالياً.
-        </p>
-      ) : (
-        resources.map((item) => (
-          <article
-            key={item.id}
-            className="mb-4 rounded-xl border border-slate-200 p-5"
-          >
-            <h3 className="text-lg font-bold text-blue-900">
-              {item.title}
-            </h3>
-
-            <p className="mt-3 leading-8 text-slate-600">
-              {item.description || "لا يوجد وصف."}
-            </p>
-
-            <div className="my-3 flex flex-wrap gap-2 text-sm">
-              {item.stage && (
-                <span className="rounded bg-blue-50 px-3 py-1">
-                  الطور: {item.stage}
-                </span>
-              )}
-
-              {item.level && (
-                <span className="rounded bg-blue-50 px-3 py-1">
-                  المستوى: {item.level}
-                </span>
-              )}
-
-              {item.subject && (
-                <span className="rounded bg-blue-50 px-3 py-1">
-                  المادة: {item.subject}
-                </span>
-              )}
-            </div>
-
-            <a
-              href={item.source_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block font-bold text-blue-700 underline"
-            >
-              معاينة المصدر الأصلي ←
-            </a>
-
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <span className="rounded-lg bg-slate-100 px-3 py-2 text-sm">
-                حالة المراجعة: {item.review_status}
-              </span>
-
-              <span className="rounded-lg bg-slate-100 px-3 py-2 text-sm">
-                حقوق الاستخدام: {item.rights_status}
-              </span>
-            </div>
-
-            {item.review_status === "pending" && (
-              <div className="mt-4 flex flex-wrap gap-3">
-                <button
-                  onClick={() =>
-                    reviewResource(item.id, "approved")
-                  }
-                  disabled={savingId === item.id}
-                  className="rounded-lg bg-green-700 px-5 py-3 font-bold text-white disabled:opacity-50"
-                >
-                  قبول المورد
-                </button>
-
-                <button
-                  onClick={() =>
-                    reviewResource(item.id, "rejected")
-                  }
-                  disabled={savingId === item.id}
-                  className="rounded-lg bg-red-600 px-5 py-3 font-bold text-white disabled:opacity-50"
-                >
-                  رفض المورد
-                </button>
-              </div>
-            )}
-          </article>
-        ))
-      )}
-    </section>
-
-    <section className="rounded-2xl bg-white p-6 shadow">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold">
-          مصادر البحث المسجلة
-        </h2>
-
-        <a
-          href="/admin/scout/runs"
-          className="rounded-lg bg-slate-100 px-4 py-2 text-blue-800"
-        >
-          سجل العمليات
-        </a>
-      </div>
-
-      {sources.length === 0 ? (
-        <p className="text-slate-500">
-          لا توجد مصادر مسجلة.
-        </p>
-      ) : (
-        sources.map((source) => (
-          <div
-            key={source.id}
-            className="mb-3 rounded-xl border border-slate-200 p-4"
-          >
-            <h3 className="font-bold">{source.name}</h3>
-
-            <p className="mt-1 break-all text-sm text-slate-500">
-              {source.url}
-            </p>
-          </div>
-        ))
-      )}
-    </section>
-
-  </div>
-</main>
-
-);
+      if (sessionError || !sessionData.session) {
+        throw new Error("انتهت جلسة الدخول. يرجى تسجيل الدخول مجدداً.");
       }
+
+      const token = sessionData.session.access_token;
+
+      const responses = await Promise.all([
+        fetch("/api/scout/resources", {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        }),
+        fetch("/api/scout/sources", {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        }),
+      ]);
+
+      const resourceText = await responses[0].text();
+      const sourceText = await responses[1].text();
+
+      let resourceResult: any;
+      let sourceResult: any;
+
+      try {
+        resourceResult = JSON.parse(resourceText);
+      } catch {
+        throw new Error("استجابة الموارد من الخادم غير صالحة.");
+      }
+
+      try {
+        sourceResult = JSON.parse(sourceText);
+      } catch {
+        throw new Error("استجابة المصادر من الخادم غير صالحة.");
+      }
+
+      if (!responses[0].ok || !resourceResult.success) {
+        throw new Error(
+          resourceResult.message || "تعذر تحميل الموارد."
+        );
+      }
+
+      setResources(resourceResult.resources || []);
+
+      if (responses[1].ok && sourceResult.success) {
+        setSources(sourceResult.sources || []);
+      } else {
+        setSources([]);
+      }
+    } catch (err: any) {
+      setError(err.message || "حدث خطأ أثناء تحميل البيانات.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function reviewResource(
+    id: string,
+    status: "approved" | "rejected"
+  ) {
+    setSavingId(id);
+    setMessage("");
+    setError("");
+
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+
+      if (!token) {
+        throw new Error("يرجى تسجيل الدخول مجدداً.");
+      }
+
+      const response = await fetch("/api/scout/resources", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          id,
+          review_status: status,
+        }),
+      });
+
+      const text = await response.text();
+      let result: any;
+
+      try {
+        result = JSON.parse(text);
+      } catch {
+        throw new Error("استجابة الخادم غير صالحة.");
+      }
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "تعذر تحديث المورد.");
+      }
+
+      setMessage(
+        status === "approved"
+          ? "تم قبول المورد بنجاح."
+          : "تم رفض المورد."
+      );
+
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || "حدث خطأ أثناء المراجعة.");
+    } finally {
+      setSavingId("");
+    }
+  }
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const pending = resources.filter(
+    (r) => r.review_status === "pending"
+  );
+
+  const approved = resources.filter(
+    (r) => r.review_status === "approved"
+  );
+
+  const rejected = resources.filter(
+    (r) => r.review_status === "rejected"
+  );
+
+  return (
+    <main dir="rtl" className="min-h-screen bg-[#f5f6ef] p-4 md:p-8 text-[#173d32]">
+      <div className="max-w-5xl mx-auto">
+
+        <header className="bg-[#173d32] text-white rounded-2xl p-6 mb-6">
+          <h1 className="text-3xl font-bold">EduDz Scout</h1>
+          <p className="mt-2 text-white/80">
+            محرك اكتشاف ومراجعة الموارد التعليمية الجزائرية
+          </p>
+        </header>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+          <div className="bg-white rounded-xl p-4 shadow-sm">
+            <p className="text-sm text-gray-500">إجمالي الموارد</p>
+            <strong className="text-3xl">{resources.length}</strong>
+          </div>
+
+          <div className="bg-white rounded-xl p-4 shadow-sm">
+            <p className="text-sm text-gray-500">قيد المراجعة</p>
+            <strong className="text-3xl text-orange-600">{pending.length}</strong>
+          </div>
+
+          <div className="bg-white rounded-xl p-4 shadow-sm">
+            <p className="text-sm text-gray-500">مقبولة</p>
+            <strong className="text-3xl text-green-700">{approved.length}</strong>
+          </div>
+
+          <div className="bg-white rounded-xl p-4 shadow-sm">
+            <p className="text-sm text-gray-500">مرفوضة</p>
+            <strong className="text-3xl text-red-600">{rejected.length}</strong>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <h2 className="text-2xl font-bold">مراجعة الموارد المكتشفة</h2>
+
+          <button
+            onClick={loadData}
+            disabled={loading}
+            className="bg-[#173d32] text-white px-5 py-3 rounded-xl disabled:opacity-50"
+          >
+            {loading ? "جار التحميل..." : "تحديث البيانات ↻"}
+          </button>
+        </div>
+
+        {message && (
+          <div className="bg-green-100 text-green-800 p-4 rounded-xl mb-4">
+            {message}
+          </div>
+        )}
+
+        {error && (
+          <div className="bg-red-100 text-red-800 p-4 rounded-xl mb-4">
+            {error}
+          </div>
+        )}
+
+        {loading && (
+          <p className="text-center p-8">جار تحميل الموارد...</p>
+        )}
+
+        {!loading && resources.length === 0 && !error && (
+          <div className="bg-white rounded-xl p-8 text-center">
+            لا توجد موارد مكتشفة حالياً.
+          </div>
+        )}
+
+        <div className="space-y-5">
+          {resources.map((item) => (
+            <article
+              key={item.id}
+              className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5"
+            >
+              <h3 className="text-xl font-bold mb-3">
+                {item.title}
+              </h3>
+
+              <p className="text-gray-600 leading-8 mb-4 whitespace-pre-wrap">
+                {item.description || "لا يوجد وصف لهذا المورد."}
+              </p>
+
+              <div className="flex flex-wrap gap-2 text-sm mb-4">
+                {item.stage && <span className="bg-gray-100 px-3 py-2 rounded-lg">{item.stage}</span>}
+                {item.level && <span className="bg-gray-100 px-3 py-2 rounded-lg">{item.level}</span>}
+                {item.subject && <span className="bg-gray-100 px-3 py-2 rounded-lg">{item.subject}</span>}
+                {item.platform && <span className="bg-gray-100 px-3 py-2 rounded-lg">{item.platform}</span>}
+              </div>
+
+              <div className="flex flex-wrap gap-3 mb-4">
+                <span className="bg-blue-50 text-blue-800 px-3 py-2 rounded-lg text-sm">
+                  حالة المراجعة: {item.review_status}
+                </span>
+
+                <span className="bg-orange-50 text-orange-800 px-3 py-2 rounded-lg text-sm">
+                  حقوق الاستخدام: {item.rights_status || "pending"}
+                </span>
+              </div>
+
+              {item.source_url && (
+                <a
+                  href={item.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block text-blue-700 underline mb-5"
+                >
+                  معاينة المصدر الأصلي ↗
+                </a>
+              )}
+
+              <div className="flex flex-wrap gap-3 border-t pt-4">
+                {item.review_status === "pending" ? (
+                  <>
+                    <button
+                      onClick={() => reviewResource(item.id, "approved")}
+                      disabled={savingId === item.id}
+                      className="bg-green-700 text-white px-6 py-3 rounded-xl font-bold disabled:opacity-50"
+                    >
+                      {savingId === item.id ? "جار الحفظ..." : "✓ قبول المورد"}
+                    </button>
+
+                    <button
+                      onClick={() => reviewResource(item.id, "rejected")}
+                      disabled={savingId === item.id}
+                      className="bg-red-600 text-white px-6 py-3 rounded-xl font-bold disabled:opacity-50"
+                    >
+                      ✕ رفض المورد
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-gray-500 font-semibold">
+                    {item.review_status === "approved"
+                      ? "تم قبول هذا المورد"
+                      : "تم رفض هذا المورد"}
+                  </span>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+
+        <section className="bg-white rounded-2xl p-5 mt-8">
+          <h2 className="text-xl font-bold mb-3">مصادر البحث</h2>
+          <p className="text-gray-600">
+            عدد المصادر المسجلة: {sources.length}
+          </p>
+        </section>
+
+        <footer className="text-center text-gray-500 text-sm py-8">
+          EduDz — رفيق الأستاذ من التحضير إلى التقييم
+        </footer>
+      </div>
+    </main>
+  );
+  }
