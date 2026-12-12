@@ -65,12 +65,7 @@ export async function GET(request: NextRequest) {
       .select("*")
       .order("discovered_at", { ascending: false });
 
-    if (dbError) {
-      return NextResponse.json(
-        { success: false, message: dbError.message },
-        { status: 500 }
-      );
-    }
+    if (dbError) throw dbError;
 
     return NextResponse.json({
       success: true,
@@ -109,25 +104,35 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    const { data: resource, error: fetchError } = await client
+      .from("discovered_resources")
+      .select("id, source_url")
+      .eq("id", id)
+      .single();
+
+    if (fetchError || !resource) {
+      throw fetchError || new Error("المورد غير موجود");
+    }
+
     const { error: updateError } = await client
       .from("discovered_resources")
       .update({ review_status: status })
       .eq("id", id);
 
-    if (updateError) {
-      return NextResponse.json(
-        { success: false, message: updateError.message },
-        { status: 500 }
-      );
-    }
+    if (updateError) throw updateError;
 
     return NextResponse.json({
       success: true,
-      message: "تم تحديث حالة المورد",
+      message: status === "approved"
+        ? "تم قبول المورد. يبقى غير منشور حتى التحقق من حقوق استخدامه."
+        : "تم تحديث حالة المورد",
     });
-  } catch {
+  } catch (error) {
     return NextResponse.json(
-      { success: false, message: "حدث خطأ أثناء تحديث المورد" },
+      {
+        success: false,
+        message: error instanceof Error ? error.message : "حدث خطأ أثناء التحديث",
+      },
       { status: 500 }
     );
   }
