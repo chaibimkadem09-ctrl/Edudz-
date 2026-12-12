@@ -49,39 +49,6 @@ async function getAdmin(request: NextRequest) {
   return { client: adminClient, error: null };
 }
 
-export async function GET(request: NextRequest) {
-  try {
-    const { client, error } = await getAdmin(request);
-
-    if (!client) {
-      return NextResponse.json(
-        { success: false, message: error },
-        { status: 401 }
-      );
-    }
-
-    const { data, error: dbError } = await client
-      .from("discovered_resources")
-      .select("*")
-      .order("discovered_at", { ascending: false });
-
-    if (dbError) throw dbError;
-
-    return NextResponse.json({
-      success: true,
-      resources: data || [],
-    });
-  } catch (error) {
-    return NextResponse.json(
-      {
-        success: false,
-        message: error instanceof Error ? error.message : "حدث خطأ",
-      },
-      { status: 500 }
-    );
-  }
-}
-
 export async function PATCH(request: NextRequest) {
   try {
     const { client, error } = await getAdmin(request);
@@ -104,34 +71,40 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const { data: resource, error: fetchError } = await client
-      .from("discovered_resources")
-      .select("id, source_url")
-      .eq("id", id)
-      .single();
-
-    if (fetchError || !resource) {
-      throw fetchError || new Error("المورد غير موجود");
-    }
-
-    const { error: updateError } = await client
+    const { data, error: updateError } = await client
       .from("discovered_resources")
       .update({ review_status: status })
-      .eq("id", id);
+      .eq("id", id)
+      .select("id, review_status")
+      .maybeSingle();
 
-    if (updateError) throw updateError;
+    if (updateError) {
+      throw updateError;
+    }
+
+    if (!data) {
+      throw new Error("لم يتم تحديث المورد في قاعدة البيانات");
+    }
+
+    if (data.review_status !== status) {
+      throw new Error("الحالة المحفوظة لا تطابق الحالة المطلوبة");
+    }
 
     return NextResponse.json({
       success: true,
+      resource: data,
       message: status === "approved"
-        ? "تم قبول المورد. يبقى غير منشور حتى التحقق من حقوق استخدامه."
+        ? "تم قبول المورد بنجاح"
         : "تم تحديث حالة المورد",
     });
+
   } catch (error) {
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error ? error.message : "حدث خطأ أثناء التحديث",
+        message: error instanceof Error
+          ? error.message
+          : "حدث خطأ أثناء التحديث",
       },
       { status: 500 }
     );
