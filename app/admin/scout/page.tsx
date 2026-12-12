@@ -69,7 +69,6 @@ const token = await getToken();
     sourceResult.success ? sourceResult.sources || [] : []
   );
 
-  setMessage("");
 } catch (error: any) {
   setMessage("تعذر تحميل البيانات: " + error.message);
 }
