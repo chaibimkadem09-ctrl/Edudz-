@@ -12,19 +12,20 @@ type SearchResult = {
 };
 
 export default function AIPage() {
-  const [task, setTask] = useState("بحث عن موارد تعليمية");
+  const [query, setQuery] = useState("");
   const [stage, setStage] = useState("الثانوي");
   const [level, setLevel] = useState("");
   const [subject, setSubject] = useState("الرياضيات");
-  const [instruction, setInstruction] = useState("");
+  const [task, setTask] = useState("بحث موارد");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
-  async function generate() {
-    if (!instruction.trim()) {
-      setMessage("يرجى كتابة ما تريد البحث عنه.");
+  async function searchResources(e: React.FormEvent) {
+    e.preventDefault();
+
+    if (query.trim().length < 3) {
+      setMessage("اكتب موضوع البحث بشكل أوضح.");
       return;
     }
 
@@ -33,213 +34,211 @@ export default function AIPage() {
     setResults([]);
 
     try {
-      const { data, error } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
 
-      if (error || !data.session) {
-        setMessage("يرجى تسجيل الدخول أولاً.");
+      if (!session) {
+        window.location.href = "/login";
         return;
       }
-
-      const query = [
-        instruction.trim(),
-        `المهمة: ${task}`,
-        `الطور: ${stage}`,
-        level ? `المستوى: ${level}` : "",
-        `المادة: ${subject}`,
-        "التعليم الجزائري"
-      ].filter(Boolean).join(" ");
 
       const response = await fetch("/api/scout/search", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${data.session.access_token}`
+          Authorization: `Bearer ${session.access_token}`,
         },
-        body: JSON.stringify({ query })
+        body: JSON.stringify({
+          query: query.trim(),
+          stage,
+          level,
+          subject,
+          task,
+        }),
       });
 
-      const searchData = await response.json();
+      const data = await response.json();
 
-      if (!response.ok || !searchData.success) {
-        setMessage(searchData.message || "تعذر تنفيذ البحث.");
-        return;
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "تعذر إتمام البحث.");
       }
 
-      setResults(searchData.results || []);
+      setResults(data.results || []);
 
-      if (!searchData.results?.length) {
-        setMessage("لم نعثر على نتائج مناسبة.");
-      } else {
-        setMessage(
-          `اكتمل البحث بنجاح. عثرنا على ${searchData.results.length} نتيجة.`
-        );
-      }
-
-      await supabase.from("ai_jobs").insert({
-        user_id: data.session.user.id,
-        job_type: task,
-        instruction: query,
-        status: "completed"
-      });
-
+      setMessage(
+        `اكتمل البحث: ${data.total || 0} نتيجة، وحُفظ ${data.saved || 0} رابط جديد تلقائياً.`
+      );
     } catch (error) {
-      console.error(error);
-      setMessage("حدث خطأ أثناء الاتصال بمحرك البحث.");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "حدث خطأ أثناء البحث."
+      );
     } finally {
       setLoading(false);
     }
   }
 
-  async function saveResults() {
-    if (!results.length) return;
-
-    setSaving(true);
-    setMessage("");
-
-    try {
-      const { data, error } = await supabase.auth.getSession();
-
-      if (error || !data.session) {
-        setMessage("يرجى تسجيل الدخول أولاً.");
-        return;
-      }
-
-      const response = await fetch("/api/scout/save", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${data.session.access_token}`
-        },
-        body: JSON.stringify({ results })
-      });
-
-      const saveData = await response.json();
-
-      if (!response.ok || !saveData.success) {
-        setMessage(saveData.message || "تعذر حفظ النتائج.");
-        return;
-      }
-
-      setMessage(
-        "تم إرسال النتائج إلى مكتبة EduDz بنجاح، وهي الآن في انتظار المراجعة."
-      );
-
-    } catch (error) {
-      console.error(error);
-      setMessage("حدث خطأ أثناء حفظ النتائج.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return (
-    <main dir="rtl" style={styles.page}>
-      <header style={styles.header}>
-        <Link href="/" style={styles.logo}>EduDz</Link>
-        <Link href="/dashboard" style={styles.back}>
-          لوحة التحكم ←
-        </Link>
+    <main dir="rtl" className="min-h-screen bg-slate-50">
+
+      <header className="border-b bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5">
+          <Link href="/" className="text-2xl font-black text-emerald-900">
+            Edu<span className="text-amber-600">Dz</span>
+          </Link>
+
+          <Link
+            href="/dashboard"
+            className="rounded-xl bg-emerald-50 px-4 py-2 font-bold text-emerald-800"
+          >
+            فضاء الأستاذ
+          </Link>
+        </div>
       </header>
 
-      <section style={styles.hero}>
-        <div style={{ fontSize: 50 }}>🤖</div>
-        <h1>مساعد الأستاذ الذكي</h1>
-        <p>
-          ابحث عن الدروس والمذكرات والتمارين والمواضيع
-          والمراجع التربوية من مختلف أنحاء الإنترنت.
-        </p>
+      <section className="bg-gradient-to-bl from-emerald-950 to-emerald-700 px-5 py-14 text-white">
+        <div className="mx-auto max-w-4xl text-center">
+          <div className="mb-5 text-5xl">🤖</div>
+
+          <h1 className="mb-5 text-3xl font-black md:text-4xl">
+            المساعد التربوي الذكي
+          </h1>
+
+          <p className="leading-8 text-emerald-100">
+            ابحث عن الدروس والمذكرات والاختبارات والتمارين
+            والموارد التعليمية من مصادر متعددة.
+          </p>
+        </div>
       </section>
 
-      <section style={styles.container}>
-        <div style={styles.panel}>
-          <h2>ماذا تريد أن تبحث عنه؟</h2>
+      <section className="mx-auto max-w-5xl px-5 py-12">
 
-          <label style={styles.label}>نوع المهمة</label>
-          <select
-            value={task}
-            onChange={(e) => setTask(e.target.value)}
-            style={styles.input}
-          >
-            <option>بحث عن موارد تعليمية</option>
-            <option>تحضير درس</option>
-            <option>إنشاء اختبار</option>
-            <option>إنشاء تمارين</option>
-            <option>حل موضوع</option>
-            <option>إعداد سلم التنقيط</option>
-            <option>إعداد مذكرة تربوية</option>
-            <option>تعديل وثيقة تعليمية</option>
-          </select>
+        <form
+          onSubmit={searchResources}
+          className="rounded-3xl border bg-white p-6 shadow-sm md:p-9"
+        >
+          <h2 className="mb-6 text-2xl font-black text-emerald-950">
+            ماذا تريد أن تبحث عنه؟
+          </h2>
 
-          <label style={styles.label}>الطور التعليمي</label>
-          <select
-            value={stage}
-            onChange={(e) => setStage(e.target.value)}
-            style={styles.input}
-          >
-            <option>التحضيري</option>
-            <option>الابتدائي</option>
-            <option>المتوسط</option>
-            <option>الثانوي</option>
-          </select>
-
-          <label style={styles.label}>المستوى</label>
-          <input
-            value={level}
-            onChange={(e) => setLevel(e.target.value)}
-            placeholder="مثال: السنة الثانية ثانوي"
-            style={styles.input}
-          />
-
-          <label style={styles.label}>المادة</label>
-          <input
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-            style={styles.input}
-          />
-
-          <label style={styles.label}>عبارة البحث</label>
           <textarea
-            value={instruction}
-            onChange={(e) => setInstruction(e.target.value)}
-            placeholder="مثال: أبحث عن مذكرات ودروس الدوال العددية..."
-            style={styles.textarea}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="مثال: تمارين الدوال العددية للسنة الثانية ثانوي..."
+            rows={4}
+            className="mb-6 w-full rounded-2xl border border-slate-200 p-4 leading-8 outline-none focus:border-emerald-700"
           />
+
+          <div className="grid gap-5 sm:grid-cols-2">
+
+            <div>
+              <label className="mb-2 block font-bold">
+                نوع الخدمة
+              </label>
+
+              <select
+                value={task}
+                onChange={(e) => setTask(e.target.value)}
+                className="w-full rounded-xl border p-4"
+              >
+                <option>بحث موارد</option>
+                <option>تحضير درس</option>
+                <option>اختبارات</option>
+                <option>تمارين</option>
+                <option>حلول</option>
+                <option>سلم تنقيط</option>
+                <option>مذكرات</option>
+                <option>تعديل وثيقة</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-2 block font-bold">
+                الطور التعليمي
+              </label>
+
+              <select
+                value={stage}
+                onChange={(e) => setStage(e.target.value)}
+                className="w-full rounded-xl border p-4"
+              >
+                <option>التحضيري</option>
+                <option>الابتدائي</option>
+                <option>المتوسط</option>
+                <option>الثانوي</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-2 block font-bold">
+                المستوى
+              </label>
+
+              <input
+                value={level}
+                onChange={(e) => setLevel(e.target.value)}
+                placeholder="مثال: السنة الثانية"
+                className="w-full rounded-xl border p-4"
+              />
+            </div>
+
+            <div>
+              <label className="mb-2 block font-bold">
+                المادة
+              </label>
+
+              <input
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="المادة التعليمية"
+                className="w-full rounded-xl border p-4"
+              />
+            </div>
+
+          </div>
 
           <button
-            onClick={generate}
+            type="submit"
             disabled={loading}
-            style={styles.button}
+            className="mt-7 w-full rounded-xl bg-emerald-900 py-4 font-black text-white transition hover:bg-emerald-800 disabled:opacity-50"
           >
-            {loading ? "جارٍ البحث..." : "🔎 ابدأ البحث"}
+            {loading ? "جارٍ البحث..." : "🔍 ابدأ البحث الذكي"}
           </button>
 
           {message && (
-            <p style={styles.message}>{message}</p>
+            <div className="mt-5 rounded-xl bg-emerald-50 p-4 text-sm leading-7 text-emerald-900">
+              {message}
+            </div>
           )}
-        </div>
 
-        {results.length > 0 && (
-          <div style={styles.result}>
-            <h2>نتائج البحث ({results.length})</h2>
+        </form>
 
-            <button
-              onClick={saveResults}
-              disabled={saving}
-              style={styles.saveButton}
-            >
-              {saving ? "جارٍ الحفظ..." : "📚 حفظ النتائج في مكتبة EduDz"}
-            </button>
+        <section className="mt-12">
+
+          <h2 className="mb-6 text-2xl font-black text-emerald-950">
+            نتائج البحث
+          </h2>
+
+          {results.length === 0 && !loading && (
+            <div className="rounded-2xl border border-dashed bg-white p-10 text-center text-slate-500">
+              ستظهر نتائج البحث هنا.
+            </div>
+          )}
+
+          <div className="space-y-5">
 
             {results.map((item, index) => (
               <article
                 key={`${item.url}-${index}`}
-                style={styles.resultItem}
+                className="rounded-2xl border bg-white p-6 shadow-sm"
               >
-                <h3 style={styles.resultTitle}>
+                <h3 className="mb-3 text-lg font-black text-emerald-950">
                   {item.title}
                 </h3>
 
-                <p style={styles.resultDescription}>
+                <p className="mb-5 whitespace-pre-line leading-8 text-slate-600">
                   {item.content}
                 </p>
 
@@ -247,160 +246,22 @@ export default function AIPage() {
                   href={item.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={styles.resultLink}
+                  className="inline-block rounded-xl bg-emerald-800 px-5 py-3 font-bold text-white hover:bg-emerald-700"
                 >
                   زيارة المصدر الأصلي ←
                 </a>
               </article>
             ))}
-          </div>
-        )}
 
-        <div style={styles.notice}>
-          <strong>معلومات مهمة:</strong>
-          <p>
-            نتائج البحث روابط ومقتطفات من مصادرها الأصلية.
-            تخضع الموارد للمراجعة والتحقق من الموثوقية
-            وحقوق الاستخدام قبل اعتمادها أو إعادة نشرها.
-          </p>
-        </div>
+          </div>
+        </section>
+
       </section>
 
-      <footer style={styles.footer}>
-        EduDz — رفيق الأستاذ من التحضير إلى التقييم
+      <footer className="mt-12 bg-emerald-950 px-5 py-8 text-center text-sm text-emerald-100">
+        EduDz © رفيق الأستاذ من التحضير إلى التقييم
       </footer>
+
     </main>
   );
 }
-
-const styles: { [key: string]: React.CSSProperties } = {
-  page: {
-    minHeight: "100vh",
-    background: "#f5f7fb",
-    color: "#20334d",
-    fontFamily: "Arial, sans-serif"
-  },
-  header: {
-    background: "white",
-    padding: "18px 6%",
-    display: "flex",
-    justifyContent: "space-between"
-  },
-  logo: {
-    fontSize: 28,
-    color: "#1764b0",
-    fontWeight: 800,
-    textDecoration: "none"
-  },
-  back: {
-    color: "#1764b0",
-    textDecoration: "none"
-  },
-  hero: {
-    background: "linear-gradient(120deg,#124b83,#287fc4)",
-    color: "white",
-    textAlign: "center",
-    padding: "45px 20px"
-  },
-  container: {
-    maxWidth: 800,
-    width: "90%",
-    margin: "35px auto"
-  },
-  panel: {
-    background: "white",
-    padding: 25,
-    borderRadius: 18,
-    boxShadow: "0 5px 20px #0000000a"
-  },
-  label: {
-    display: "block",
-    marginTop: 20,
-    marginBottom: 8,
-    fontWeight: 700
-  },
-  input: {
-    width: "100%",
-    padding: 13,
-    border: "1px solid #dce4ee",
-    borderRadius: 9,
-    fontSize: 15,
-    boxSizing: "border-box",
-    background: "white"
-  },
-  textarea: {
-    width: "100%",
-    minHeight: 140,
-    padding: 13,
-    border: "1px solid #dce4ee",
-    borderRadius: 9,
-    fontSize: 15,
-    boxSizing: "border-box",
-    resize: "vertical"
-  },
-  button: {
-    width: "100%",
-    padding: 15,
-    marginTop: 22,
-    background: "#1764b0",
-    color: "white",
-    border: "none",
-    borderRadius: 10,
-    fontSize: 16,
-    fontWeight: 700,
-    cursor: "pointer"
-  },
-  saveButton: {
-    width: "100%",
-    padding: 14,
-    margin: "15px 0",
-    background: "#16845b",
-    color: "white",
-    border: "none",
-    borderRadius: 10,
-    fontSize: 16,
-    fontWeight: 700,
-    cursor: "pointer"
-  },
-  message: {
-    padding: 12,
-    background: "#eef4fb",
-    borderRadius: 8,
-    lineHeight: 1.8
-  },
-  result: {
-    background: "white",
-    padding: 25,
-    borderRadius: 15,
-    marginTop: 20
-  },
-  resultItem: {
-    borderBottom: "1px solid #e5eaf1",
-    padding: "18px 0"
-  },
-  resultTitle: {
-    color: "#1764b0",
-    fontSize: 18
-  },
-  resultDescription: {
-    lineHeight: 1.9,
-    color: "#526174"
-  },
-  resultLink: {
-    color: "#1764b0",
-    fontWeight: 700,
-    textDecoration: "none"
-  },
-  notice: {
-    background: "#fff7e8",
-    padding: 18,
-    borderRadius: 12,
-    marginTop: 20,
-    lineHeight: 1.8
-  },
-  footer: {
-    textAlign: "center",
-    padding: 25,
-    color: "#718096"
-  }
-};
