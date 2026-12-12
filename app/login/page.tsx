@@ -1,22 +1,32 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
 export default function LoginPage() {
-  const [mode, setMode] = useState<"login" | "signup">("signup");
+  const router = useRouter();
+
+  const [mode, setMode] = useState<"login" | "signup">("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setMessage("");
 
+    const cleanEmail = email.trim().toLowerCase();
+
     if (password.length < 8) {
       setMessage("كلمة المرور يجب أن تحتوي على 8 أحرف على الأقل.");
+      return;
+    }
+
+    if (mode === "signup" && !name.trim()) {
+      setMessage("يرجى إدخال الاسم الكامل.");
       return;
     }
 
@@ -24,14 +34,8 @@ export default function LoginPage() {
 
     try {
       if (mode === "signup") {
-        if (!name.trim()) {
-          setMessage("يرجى إدخال الاسم الكامل.");
-          setLoading(false);
-          return;
-        }
-
         const { data, error } = await supabase.auth.signUp({
-          email,
+          email: cleanEmail,
           password,
           options: {
             data: {
@@ -43,25 +47,38 @@ export default function LoginPage() {
         if (error) throw error;
 
         if (data.session) {
-          setMessage("تم إنشاء الحساب بنجاح!");
+          setMessage("تم إنشاء حسابك بنجاح. جارٍ تحويلك...");
+          router.replace("/dashboard");
+          router.refresh();
         } else {
-          setMessage("تم التسجيل. تحقق من بريدك الإلكتروني لتأكيد الحساب.");
+          setMessage(
+            "تم إنشاء الحساب. يرجى تأكيد بريدك الإلكتروني ثم تسجيل الدخول."
+          );
+          setMode("login");
         }
       } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
+        const { data, error } =
+          await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          });
 
         if (error) throw error;
 
-        window.location.href = "/";
+        if (!data.session) {
+          throw new Error("تعذر إنشاء جلسة الدخول.");
+        }
+
+        setMessage("تم تسجيل الدخول بنجاح.");
+
+        router.replace("/dashboard");
+        router.refresh();
       }
     } catch (error) {
       setMessage(
         error instanceof Error
           ? error.message
-          : "حدث خطأ، يرجى المحاولة مجدداً."
+          : "حدث خطأ. يرجى المحاولة مجدداً."
       );
     } finally {
       setLoading(false);
@@ -69,189 +86,143 @@ export default function LoginPage() {
   }
 
   return (
-    <main dir="rtl" style={{
-      minHeight: "100vh",
-      background: "#f5f7f1",
-      display: "grid",
-      placeItems: "center",
-      padding: 20,
-      fontFamily: "Cairo, Arial, sans-serif"
-    }}>
-      <section style={{
-        width: "100%",
-        maxWidth: 440,
-        background: "#fff",
-        padding: 30,
-        borderRadius: 18,
-        boxShadow: "0 15px 45px #123e3215"
-      }}>
-        <a href="/" style={{
-          color: "#1d5947",
-          textDecoration: "none",
-          fontWeight: "bold"
-        }}>
+    <main
+      dir="rtl"
+      className="flex min-h-screen items-center justify-center bg-[#f3f6f1] px-4 py-10"
+    >
+      <section className="w-full max-w-md rounded-3xl border border-emerald-100 bg-white p-7 shadow-xl sm:p-9">
+
+        <a
+          href="/"
+          className="text-sm font-bold text-emerald-800 hover:text-emerald-600"
+        >
           ← العودة إلى EduDz
         </a>
 
-        <h1 style={{
-          color: "#123e32",
-          textAlign: "center",
-          marginTop: 28,
-          fontSize: 30
-        }}>
-          Edu<span style={{color: "#c69b54"}}>Dz</span>
-        </h1>
+        <div className="mb-8 mt-8 text-center">
+          <h1 className="text-4xl font-black text-emerald-950">
+            Edu<span className="text-amber-600">Dz</span>
+          </h1>
 
-        <h2 style={{
-          color: "#123e32",
-          textAlign: "center",
-          fontSize: 21
-        }}>
-          {mode === "signup" ? "إنشاء حساب أستاذ" : "مرحباً بعودتك"}
-        </h2>
+          <h2 className="mt-5 text-2xl font-bold text-emerald-950">
+            {mode === "login"
+              ? "مرحباً بعودتك"
+              : "إنشاء حساب أستاذ"}
+          </h2>
 
-        <p style={{
-          textAlign: "center",
-          color: "#66766e",
-          fontSize: 13
-        }}>
-          رفيق الأستاذ من التحضير إلى التقييم
-        </p>
+          <p className="mt-3 text-sm text-slate-500">
+            رفيق الأستاذ من التحضير إلى التقييم
+          </p>
+        </div>
 
-        <div style={{
-          display: "flex",
-          gap: 10,
-          margin: "25px 0"
-        }}>
-          <button
-            type="button"
-            onClick={() => {
-              setMode("signup");
-              setMessage("");
-            }}
-            style={tabStyle(mode === "signup")}
-          >
-            حساب جديد
-          </button>
-
+        <div className="mb-7 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
           <button
             type="button"
             onClick={() => {
               setMode("login");
               setMessage("");
             }}
-            style={tabStyle(mode === "login")}
+            className={`rounded-lg py-3 font-bold transition ${
+              mode === "login"
+                ? "bg-emerald-800 text-white shadow"
+                : "text-slate-600"
+            }`}
           >
             تسجيل الدخول
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMode("signup");
+              setMessage("");
+            }}
+            className={`rounded-lg py-3 font-bold transition ${
+              mode === "signup"
+                ? "bg-emerald-800 text-white shadow"
+                : "text-slate-600"
+            }`}
+          >
+            حساب جديد
+          </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} className="space-y-4">
+
           {mode === "signup" && (
-            <input
-              required
-              type="text"
-              placeholder="الاسم الكامل"
-              value={name}
-              onChange={e => setName(e.target.value)}
-              style={inputStyle}
-            />
+            <div>
+              <label className="mb-2 block text-sm font-bold">
+                الاسم الكامل
+              </label>
+
+              <input
+                required
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="أدخل اسمك الكامل"
+                className="w-full rounded-xl border border-slate-200 p-4 outline-none transition focus:border-emerald-700"
+              />
+            </div>
           )}
 
-          <input
-            required
-            type="email"
-            placeholder="البريد الإلكتروني"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            style={inputStyle}
-          />
+          <div>
+            <label className="mb-2 block text-sm font-bold">
+              البريد الإلكتروني
+            </label>
 
-          <input
-            required
-            type="password"
-            placeholder="كلمة المرور (8 أحرف على الأقل)"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            style={inputStyle}
-          />
+            <input
+              required
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="example@email.com"
+              className="w-full rounded-xl border border-slate-200 p-4 outline-none transition focus:border-emerald-700"
+            />
+          </div>
+
+          <div>
+            <label className="mb-2 block text-sm font-bold">
+              كلمة المرور
+            </label>
+
+            <input
+              required
+              minLength={8}
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="8 أحرف على الأقل"
+              className="w-full rounded-xl border border-slate-200 p-4 outline-none transition focus:border-emerald-700"
+            />
+          </div>
 
           <button
             type="submit"
             disabled={loading}
-            style={{
-              ...buttonStyle,
-              opacity: loading ? 0.6 : 1
-            }}
+            className="w-full rounded-xl bg-emerald-900 py-4 font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading
               ? "يرجى الانتظار..."
-              : mode === "signup"
-              ? "إنشاء الحساب"
-              : "الدخول إلى حسابي"}
+              : mode === "login"
+              ? "الدخول إلى فضاء الأستاذ"
+              : "إنشاء حسابي"}
           </button>
         </form>
 
         {message && (
-          <p style={{
-            marginTop: 18,
-            padding: 12,
-            borderRadius: 8,
-            background: "#edf3ed",
-            color: "#1d5947",
-            fontSize: 13,
-            lineHeight: 1.8
-          }}>
+          <div
+            role="status"
+            className="mt-5 rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-center text-sm leading-7 text-emerald-900"
+          >
             {message}
-          </p>
+          </div>
         )}
 
-        <p style={{
-          textAlign: "center",
-          color: "#87958c",
-          fontSize: 11,
-          marginTop: 25
-        }}>
+        <div className="mt-8 border-t pt-5 text-center text-xs text-slate-400">
           EduDz © جميع الحقوق محفوظة
-        </p>
+        </div>
       </section>
     </main>
   );
-}
-
-const inputStyle = {
-  width: "100%",
-  padding: 14,
-  marginBottom: 14,
-  border: "1px solid #dce4dc",
-  borderRadius: 9,
-  fontSize: 14,
-  outline: "none",
-  boxSizing: "border-box" as const,
-  direction: "rtl" as const
-};
-
-const buttonStyle = {
-  width: "100%",
-  padding: 14,
-  border: "none",
-  borderRadius: 9,
-  background: "#123e32",
-  color: "#fff",
-  fontSize: 15,
-  fontWeight: "bold" as const,
-  cursor: "pointer"
-};
-
-function tabStyle(active: boolean) {
-  return {
-    flex: 1,
-    padding: 12,
-    border: "1px solid #dce4dc",
-    borderRadius: 8,
-    background: active ? "#123e32" : "#fff",
-    color: active ? "#fff" : "#123e32",
-    cursor: "pointer",
-    fontWeight: "bold" as const
-  };
-}
+      }
