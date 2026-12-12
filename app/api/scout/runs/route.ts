@@ -141,10 +141,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-  return NextResponse.json({
-    success: true,
-    service: "EduDz Scout",
-    status: "online",
-    message: "محرك البحث متصل ويعمل"
-  });
-}
