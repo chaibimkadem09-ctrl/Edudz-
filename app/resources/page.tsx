@@ -5,36 +5,43 @@ import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 
 type Resource = {
-  id: number;
+  id: string;
   title: string;
   description: string | null;
   stage: string | null;
   level: string | null;
   subject: string | null;
   resource_type: string | null;
+  source_name: string;
   source_url: string | null;
   file_url: string | null;
 };
 
 export default function ResourcesPage() {
   const [resources, setResources] = useState<Resource[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [stage, setStage] = useState("الكل");
-  const [subject, setSubject] = useState("الكل");
   const [search, setSearch] = useState("");
+  const [stage, setStage] = useState("");
+  const [subject, setSubject] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     async function loadResources() {
+      setLoading(true);
+      setError("");
+
       const { data, error } = await supabase
         .from("resources")
         .select(
-          "id,title,description,stage,level,subject,resource_type,source_url,file_url"
+          "id,title,description,stage,level,subject,resource_type,source_name,source_url,file_url"
         )
         .eq("is_published", true)
         .order("created_at", { ascending: false });
 
-      if (!error && data) {
-        setResources(data as Resource[]);
+      if (error) {
+        setError("تعذر تحميل المكتبة. يرجى المحاولة لاحقاً.");
+      } else {
+        setResources(data || []);
       }
 
       setLoading(false);
@@ -43,309 +50,190 @@ export default function ResourcesPage() {
     loadResources();
   }, []);
 
-  const filteredResources = resources.filter((item) => {
-    const matchesStage =
-      stage === "الكل" || item.stage === stage;
+  const filtered = resources.filter((item) => {
+    const text = [
+      item.title,
+      item.description,
+      item.level,
+      item.subject,
+      item.source_name,
+    ]
+      .join(" ")
+      .toLowerCase();
 
-    const matchesSubject =
-      subject === "الكل" || item.subject === subject;
-
-    const matchesSearch =
-      `${item.title} ${item.description || ""} ${item.level || ""}`
-        .toLowerCase()
-        .includes(search.toLowerCase());
-
-    return matchesStage && matchesSubject && matchesSearch;
+    return (
+      text.includes(search.toLowerCase()) &&
+      (!stage || item.stage === stage) &&
+      (!subject || item.subject === subject)
+    );
   });
 
-  const stages = [
-    "الكل",
-    "التحضيري",
-    "الابتدائي",
-    "المتوسط",
-    "الثانوي",
-  ];
-
-  const subjects = [
-    "الكل",
-    "الرياضيات",
-    "اللغة العربية",
-    "اللغة الفرنسية",
-    "العلوم الطبيعية",
-    "الفيزياء",
-    "التاريخ والجغرافيا",
-  ];
+  const subjects = Array.from(
+    new Set(resources.map((item) => item.subject).filter(Boolean))
+  );
 
   return (
-    <main dir="rtl" style={styles.page}>
-      <header style={styles.header}>
-        <Link href="/" style={styles.logo}>
-          EduDz
-        </Link>
+    <main dir="rtl" className="min-h-screen bg-slate-50">
 
-        <Link href="/dashboard" style={styles.back}>
-          لوحة التحكم ←
-        </Link>
+      <header className="border-b bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5">
+          <Link href="/" className="text-2xl font-black text-emerald-900">
+            Edu<span className="text-amber-600">Dz</span>
+          </Link>
+
+          <Link
+            href="/dashboard"
+            className="rounded-xl bg-emerald-50 px-4 py-2 font-bold text-emerald-800"
+          >
+            فضاء الأستاذ
+          </Link>
+        </div>
       </header>
 
-      <section style={styles.hero}>
-        <span style={styles.label}>فضاء الأستاذ الجزائري</span>
+      <section className="bg-gradient-to-bl from-emerald-950 to-emerald-700 px-5 py-14 text-center text-white">
+        <h1 className="mb-4 text-3xl font-black md:text-4xl">
+          المكتبة التربوية EduDz
+        </h1>
 
-        <h1>المكتبة التعليمية</h1>
-
-        <p>
-          موارد تربوية ومذكرات ودروس ومواضيع تساعدك في التحضير والتقييم.
+        <p className="text-emerald-100">
+          موارد تعليمية منظمة لمساعدة الأستاذ في التحضير والتقييم.
         </p>
+      </section>
 
-        <div style={styles.searchBox}>
+      <section className="mx-auto max-w-7xl px-5 py-10">
+
+        <div className="mb-8 grid gap-4 rounded-2xl border bg-white p-5 md:grid-cols-3">
+
           <input
-            type="search"
-            placeholder="ابحث عن درس أو مذكرة أو موضوع..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            style={styles.search}
+            placeholder="ابحث عن درس أو اختبار أو مذكرة..."
+            className="rounded-xl border p-4 outline-none focus:border-emerald-700"
           />
-        </div>
-      </section>
 
-      <section style={styles.content}>
-        <h2>اختر الطور التعليمي</h2>
+          <select
+            value={stage}
+            onChange={(e) => setStage(e.target.value)}
+            className="rounded-xl border p-4"
+          >
+            <option value="">جميع الأطوار</option>
+            <option value="التحضيري">التحضيري</option>
+            <option value="الابتدائي">الابتدائي</option>
+            <option value="المتوسط">المتوسط</option>
+            <option value="الثانوي">الثانوي</option>
+          </select>
 
-        <div style={styles.filters}>
-          {stages.map((item) => (
-            <button
-              key={item}
-              onClick={() => setStage(item)}
-              style={{
-                ...styles.filterButton,
-                ...(stage === item ? styles.activeFilter : {}),
-              }}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
+          <select
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            className="rounded-xl border p-4"
+          >
+            <option value="">جميع المواد</option>
 
-        <h2 style={{ marginTop: 30 }}>المادة التعليمية</h2>
-
-        <div style={styles.filters}>
-          {subjects.map((item) => (
-            <button
-              key={item}
-              onClick={() => setSubject(item)}
-              style={{
-                ...styles.filterButton,
-                ...(subject === item ? styles.activeFilter : {}),
-              }}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
-
-        <div style={styles.resultsHeader}>
-          <h2>الموارد المتاحة</h2>
-          <span>{filteredResources.length} مورد</span>
-        </div>
-
-        {loading ? (
-          <p style={styles.message}>جارٍ تحميل الموارد...</p>
-        ) : filteredResources.length === 0 ? (
-          <div style={styles.empty}>
-            <div style={{ fontSize: 45 }}>📚</div>
-            <h3>لا توجد موارد منشورة حالياً</h3>
-            <p>
-              ستظهر هنا الدروس والمذكرات والمواضيع بعد إضافتها إلى المكتبة.
-            </p>
-          </div>
-        ) : (
-          <div style={styles.grid}>
-            {filteredResources.map((item) => (
-              <article key={item.id} style={styles.card}>
-                <div style={styles.cardIcon}>📄</div>
-
-                <span style={styles.resourceType}>
-                  {item.resource_type || "مورد تعليمي"}
-                </span>
-
-                <h3>{item.title}</h3>
-
-                <p style={styles.description}>
-                  {item.description || "لا يوجد وصف لهذا المورد."}
-                </p>
-
-                <div style={styles.details}>
-                  {item.stage && <span>{item.stage}</span>}
-                  {item.level && <span>{item.level}</span>}
-                  {item.subject && <span>{item.subject}</span>}
-                </div>
-
-                {(item.file_url || item.source_url) && (
-                  <a
-                    href={item.file_url || item.source_url || "#"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={styles.download}
-                  >
-                    عرض / تحميل المورد ↗
-                  </a>
-                )}
-              </article>
+            {subjects.map((item) => (
+              <option key={item} value={item!}>
+                {item}
+              </option>
             ))}
+          </select>
+
+        </div>
+
+        <div className="mb-7 flex items-center justify-between">
+          <h2 className="text-xl font-black text-emerald-950">
+            الموارد المتاحة
+          </h2>
+
+          <span className="rounded-full bg-emerald-100 px-4 py-2 text-sm font-bold text-emerald-800">
+            {filtered.length} مورد
+          </span>
+        </div>
+
+        {loading && (
+          <p className="py-12 text-center text-emerald-800">
+            جارٍ تحميل المكتبة...
+          </p>
+        )}
+
+        {error && (
+          <div className="rounded-xl bg-red-50 p-5 text-center text-red-700">
+            {error}
           </div>
         )}
+
+        {!loading && !error && filtered.length === 0 && (
+          <div className="rounded-2xl border border-dashed bg-white p-12 text-center">
+            <div className="mb-4 text-4xl">📚</div>
+
+            <h3 className="mb-3 font-black text-emerald-950">
+              لا توجد موارد منشورة حالياً
+            </h3>
+
+            <p className="text-sm text-slate-500">
+              ستظهر هنا الموارد التي تتم الموافقة على نشرها.
+            </p>
+
+            <Link
+              href="/ai"
+              className="mt-6 inline-block rounded-xl bg-emerald-800 px-6 py-3 font-bold text-white"
+            >
+              ابحث عن موارد جديدة
+            </Link>
+          </div>
+        )}
+
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+
+          {filtered.map((item) => (
+            <article
+              key={item.id}
+              className="rounded-2xl border bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
+            >
+              <div className="mb-4 flex items-center justify-between">
+                <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+                  {item.resource_type || "مورد تربوي"}
+                </span>
+
+                <span className="text-xs text-slate-400">
+                  {item.stage || "مختلف الأطوار"}
+                </span>
+              </div>
+
+              <h3 className="mb-3 text-lg font-black text-emerald-950">
+                {item.title}
+              </h3>
+
+              <p className="mb-5 line-clamp-4 text-sm leading-7 text-slate-600">
+                {item.description || "لا يوجد وصف إضافي لهذا المورد."}
+              </p>
+
+              <div className="mb-5 space-y-2 text-sm text-slate-500">
+                {item.level && <p>المستوى: {item.level}</p>}
+                {item.subject && <p>المادة: {item.subject}</p>}
+                <p>المصدر: {item.source_name}</p>
+              </div>
+
+              {(item.file_url || item.source_url) && (
+                <a
+                  href={item.file_url || item.source_url || "#"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block rounded-xl bg-emerald-900 px-5 py-3 text-center font-bold text-white hover:bg-emerald-800"
+                >
+                  فتح المورد ←
+                </a>
+              )}
+            </article>
+          ))}
+
+        </div>
+
       </section>
 
-      <footer style={styles.footer}>
-        <h3>EduDz</h3>
-        <p>رفيق الأستاذ من التحضير إلى التقييم</p>
-        <small>جميع الحقوق محفوظة © 2026</small>
+      <footer className="bg-emerald-950 px-5 py-8 text-center text-sm text-emerald-100">
+        EduDz © رفيق الأستاذ من التحضير إلى التقييم
       </footer>
+
     </main>
   );
 }
-
-const styles: { [key: string]: React.CSSProperties } = {
-  page: {
-    minHeight: "100vh",
-    background: "#f5f7fb",
-    color: "#20334d",
-    fontFamily: "Arial, sans-serif",
-  },
-  header: {
-    background: "white",
-    padding: "18px 6%",
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  logo: {
-    fontSize: 30,
-    fontWeight: 800,
-    color: "#1764b0",
-    textDecoration: "none",
-  },
-  back: {
-    color: "#1764b0",
-    textDecoration: "none",
-    fontWeight: 700,
-  },
-  hero: {
-    background: "linear-gradient(120deg,#124b83,#287fc4)",
-    color: "white",
-    textAlign: "center",
-    padding: "55px 20px",
-  },
-  label: {
-    background: "#ffffff22",
-    padding: "8px 16px",
-    borderRadius: 20,
-    fontSize: 13,
-  },
-  searchBox: {
-    maxWidth: 600,
-    margin: "30px auto 0",
-  },
-  search: {
-    width: "100%",
-    padding: 16,
-    borderRadius: 12,
-    border: "none",
-    outline: "none",
-    fontSize: 15,
-    boxSizing: "border-box",
-  },
-  content: {
-    width: "88%",
-    maxWidth: 1100,
-    margin: "40px auto",
-  },
-  filters: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: 10,
-    marginTop: 18,
-  },
-  filterButton: {
-    padding: "10px 17px",
-    borderRadius: 25,
-    border: "1px solid #dce4ee",
-    background: "white",
-    color: "#40536b",
-    cursor: "pointer",
-  },
-  activeFilter: {
-    background: "#1764b0",
-    color: "white",
-    borderColor: "#1764b0",
-  },
-  resultsHeader: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 45,
-  },
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))",
-    gap: 20,
-    marginTop: 20,
-  },
-  card: {
-    background: "white",
-    borderRadius: 16,
-    padding: 22,
-    border: "1px solid #e9edf3",
-    boxShadow: "0 5px 18px #00000008",
-  },
-  cardIcon: {
-    fontSize: 32,
-    marginBottom: 12,
-  },
-  resourceType: {
-    color: "#1764b0",
-    fontSize: 12,
-    fontWeight: 700,
-  },
-  description: {
-    color: "#718096",
-    lineHeight: 1.8,
-    fontSize: 14,
-  },
-  details: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: 7,
-    margin: "15px 0",
-    fontSize: 12,
-  },
-  download: {
-    display: "block",
-    textAlign: "center",
-    background: "#1764b0",
-    color: "white",
-    textDecoration: "none",
-    padding: 12,
-    borderRadius: 9,
-    marginTop: 15,
-  },
-  message: {
-    textAlign: "center",
-    padding: 40,
-  },
-  empty: {
-    background: "white",
-    textAlign: "center",
-    padding: 40,
-    marginTop: 20,
-    borderRadius: 16,
-    color: "#718096",
-  },
-  footer: {
-    background: "white",
-    textAlign: "center",
-    padding: 30,
-    color: "#718096",
-    lineHeight: 1.8,
-  },
-};
