@@ -5,225 +5,222 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 
+type Profile = {
+  full_name?: string;
+  role?: string;
+  stage?: string;
+  subject?: string;
+};
+
 const services = [
   {
-    icon: "📚",
-    title: "المكتبة التعليمية",
-    description: "الدروس والمذكرات والاختبارات لجميع الأطوار.",
-    href: "/resources",
+    icon: "🤖",
+    title: "الذكاء الاصطناعي",
+    description: "ابحث عن الموارد التعليمية واستفد من الأدوات الذكية.",
+    href: "/ai",
   },
   {
-    icon: "🤖",
-    title: "مساعد الذكاء الاصطناعي",
-    description: "تحضير الدروس وإنشاء التمارين والاختبارات.",
-    href: "/ai",
+    icon: "📚",
+    title: "المكتبة التربوية",
+    description: "اكتشف الدروس والمذكرات والاختبارات.",
+    href: "/resources",
   },
   {
     icon: "🎓",
     title: "فضاء الترسيم",
-    description: "موارد ووثائق مهنية لمرافقة الأستاذ.",
+    description: "نماذج وموارد للتحضير لملف الترسيم.",
     href: "/tenure",
   },
   {
     icon: "👤",
     title: "ملفي الشخصي",
-    description: "إدارة معلوماتك المهنية وحسابك.",
+    description: "اطلع على بيانات حسابك.",
     href: "/profile",
   },
 ];
 
-export default function Dashboard() {
+export default function DashboardPage() {
   const router = useRouter();
-  const [name, setName] = useState("الأستاذ");
+
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    async function loadUser() {
-      const { data, error } = await supabase.auth.getUser();
+    let active = true;
 
-      if (error || !data.user) {
-        router.replace("/login");
-        return;
+    async function loadDashboard() {
+      try {
+        const {
+          data: { user },
+          error: authError,
+        } = await supabase.auth.getUser();
+
+        if (authError || !user) {
+          router.replace("/login");
+          return;
+        }
+
+        const { data, error: profileError } = await supabase
+          .from("profiles")
+          .select("full_name, role, stage, subject")
+          .eq("id", user.id)
+          .maybeSingle();
+
+        if (profileError) {
+          throw profileError;
+        }
+
+        if (!active) return;
+
+        setEmail(user.email || "");
+        setProfile(data || {});
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "تعذر تحميل بيانات الحساب."
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
       }
-
-      const user = data.user;
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("display_name")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      setName(
-        profile?.display_name ||
-        user.user_metadata?.full_name ||
-        user.email?.split("@")[0] ||
-        "الأستاذ"
-      );
-
-      setLoading(false);
     }
 
-    loadUser();
+    loadDashboard();
+
+    return () => {
+      active = false;
+    };
   }, [router]);
 
-  async function logout() {
-    await supabase.auth.signOut();
+  async function handleLogout() {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      setError("تعذر تسجيل الخروج. حاول مجدداً.");
+      return;
+    }
+
     router.replace("/login");
+    router.refresh();
   }
 
   if (loading) {
     return (
-      <main dir="rtl" style={styles.loading}>
-        جارٍ تحميل فضائك المهني...
+      <main
+        dir="rtl"
+        className="grid min-h-screen place-items-center bg-slate-50"
+      >
+        <p className="font-bold text-emerald-800">
+          جارٍ تحميل فضاء الأستاذ...
+        </p>
       </main>
     );
   }
 
   return (
-    <main dir="rtl" style={styles.page}>
-      <header style={styles.header}>
-        <div>
-          <h1 style={styles.logo}>EduDz</h1>
-          <p style={styles.tagline}>
-            رفيق الأستاذ من التحضير إلى التقييم
-          </p>
-        </div>
+    <main
+      dir="rtl"
+      className="min-h-screen bg-[#f5f7f5] text-slate-800"
+    >
+      <header className="border-b bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5">
+          <Link
+            href="/"
+            className="text-2xl font-black text-emerald-900"
+          >
+            Edu<span className="text-amber-600">Dz</span>
+          </Link>
 
-        <button onClick={logout} style={styles.logout}>
-          تسجيل الخروج
-        </button>
+          <button
+            onClick={handleLogout}
+            className="rounded-xl border border-red-200 px-4 py-2 font-bold text-red-700 hover:bg-red-50"
+          >
+            تسجيل الخروج
+          </button>
+        </div>
       </header>
 
-      <section style={styles.welcome}>
-        <div>
-          <p>فضاؤك المهني والتربوي</p>
-          <h2>مرحباً بك، {name} 👋</h2>
-          <p>اختر الخدمة التي تريد استعمالها.</p>
-        </div>
-        <div style={{ fontSize: 60 }}>🎓</div>
-      </section>
+      <div className="mx-auto max-w-7xl px-5 py-10">
 
-      <section style={styles.content}>
-        <h2>خدمات EduDz</h2>
-        <p style={{ color: "#718096" }}>
-          جميع أدوات الأستاذ في مكان واحد.
-        </p>
+        <section className="rounded-3xl bg-gradient-to-bl from-emerald-950 to-emerald-700 p-8 text-white shadow-lg">
+          <p className="mb-3 text-emerald-200">
+            رفيق الأستاذ من التحضير إلى التقييم
+          </p>
 
-        <div style={styles.grid}>
-          {services.map((service) => (
-            <Link
-              href={service.href}
-              key={service.href}
-              style={styles.card}
-            >
-              <div style={styles.icon}>{service.icon}</div>
-              <h3>{service.title}</h3>
-              <p>{service.description}</p>
-              <span style={styles.open}>
-                الدخول إلى القسم ←
+          <h1 className="mb-4 text-3xl font-black">
+            مرحباً {profile?.full_name || "بك في EduDz"}
+          </h1>
+
+          <p className="break-all text-emerald-100">
+            {email}
+          </p>
+
+          <div className="mt-6 flex flex-wrap gap-3 text-sm">
+            {profile?.stage && (
+              <span className="rounded-full bg-white/15 px-4 py-2">
+                الطور: {profile.stage}
               </span>
-            </Link>
-          ))}
-        </div>
-      </section>
+            )}
 
-      <footer style={styles.footer}>
-        <strong>EduDz</strong>
-        <p>منصة تربوية جزائرية لخدمة الأستاذ.</p>
-        <small>جميع الحقوق محفوظة © 2026</small>
-      </footer>
+            {profile?.subject && (
+              <span className="rounded-full bg-white/15 px-4 py-2">
+                المادة: {profile.subject}
+              </span>
+            )}
+          </div>
+        </section>
+
+        {error && (
+          <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
+            {error}
+          </div>
+        )}
+
+        <section className="py-12">
+          <h2 className="mb-2 text-2xl font-black text-emerald-950">
+            خدماتك التربوية
+          </h2>
+
+          <p className="mb-8 text-slate-500">
+            اختر الخدمة التي تريد استخدامها.
+          </p>
+
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {services.map((service) => (
+              <Link
+                key={service.href}
+                href={service.href}
+                className="group rounded-2xl border border-slate-100 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
+              >
+                <div className="mb-5 text-4xl">
+                  {service.icon}
+                </div>
+
+                <h3 className="mb-3 text-lg font-black text-emerald-950">
+                  {service.title}
+                </h3>
+
+                <p className="mb-5 text-sm leading-7 text-slate-500">
+                  {service.description}
+                </p>
+
+                <span className="font-bold text-emerald-700">
+                  الدخول إلى الخدمة ←
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        <footer className="border-t py-6 text-center text-sm text-slate-400">
+          EduDz © جميع الحقوق محفوظة
+        </footer>
+
+      </div>
     </main>
   );
-}
-
-const styles: { [key: string]: React.CSSProperties } = {
-  page: {
-    minHeight: "100vh",
-    background: "#f5f7fb",
-    color: "#20334d",
-    fontFamily: "Arial, sans-serif",
-  },
-  loading: {
-    textAlign: "center",
-    padding: 80,
-    direction: "rtl",
-  },
-  header: {
-    background: "white",
-    padding: "18px 6%",
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 15,
-  },
-  logo: {
-    color: "#1764b0",
-    fontSize: 30,
-    margin: 0,
-    fontWeight: 800,
-  },
-  tagline: {
-    color: "#718096",
-    fontSize: 12,
-    margin: "5px 0",
-  },
-  logout: {
-    background: "#fff0f0",
-    color: "#c0392b",
-    border: "none",
-    borderRadius: 9,
-    padding: "12px 18px",
-    cursor: "pointer",
-  },
-  welcome: {
-    margin: "30px auto",
-    width: "88%",
-    maxWidth: 1100,
-    padding: 30,
-    borderRadius: 20,
-    background: "linear-gradient(120deg,#124b83,#287fc4)",
-    color: "white",
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-  },
-  content: {
-    width: "88%",
-    maxWidth: 1100,
-    margin: "45px auto",
-  },
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))",
-    gap: 20,
-    marginTop: 25,
-  },
-  card: {
-    background: "white",
-    borderRadius: 16,
-    padding: 24,
-    textDecoration: "none",
-    color: "#20334d",
-    boxShadow: "0 5px 20px #0000000c",
-    border: "1px solid #edf0f5",
-  },
-  icon: {
-    fontSize: 38,
-  },
-  open: {
-    display: "block",
-    color: "#1764b0",
-    fontWeight: 700,
-    marginTop: 20,
-  },
-  footer: {
-    textAlign: "center",
-    padding: 30,
-    background: "white",
-    color: "#718096",
-    marginTop: 60,
-  },
-};
+      }
