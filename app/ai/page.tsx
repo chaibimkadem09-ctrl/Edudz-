@@ -4,50 +4,90 @@ import { useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 
+type SearchResult = {
+  title: string;
+  url: string;
+  content: string;
+  score: number;
+};
+
 export default function AIPage() {
-  const [task, setTask] = useState("تحضير درس");
+  const [task, setTask] = useState("بحث عن موارد تعليمية");
   const [stage, setStage] = useState("الثانوي");
   const [level, setLevel] = useState("");
   const [subject, setSubject] = useState("الرياضيات");
   const [instruction, setInstruction] = useState("");
-  const [result, setResult] = useState("");
+  const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
   async function generate() {
     if (!instruction.trim()) {
-      setMessage("يرجى كتابة تفاصيل العمل المطلوب.");
+      setMessage("يرجى كتابة ما تريد البحث عنه.");
       return;
     }
 
     setLoading(true);
     setMessage("");
-    setResult("");
+    setResults([]);
 
     try {
-      const { data } = await supabase.auth.getUser();
+      const { data, error } = await supabase.auth.getSession();
 
-      if (!data.user) {
+      if (error || !data.session) {
         setMessage("يرجى تسجيل الدخول أولاً.");
         return;
       }
 
-      const { error } = await supabase.from("ai_jobs").insert({
-        user_id: data.user.id,
-        job_type: task,
-        instruction: `${instruction}\nالطور: ${stage}\nالمستوى: ${level}\nالمادة: ${subject}`,
-        status: "pending",
+      const query = [
+        instruction.trim(),
+        `المهمة: ${task}`,
+        `الطور: ${stage}`,
+        level ? `المستوى: ${level}` : "",
+        `المادة: ${subject}`,
+        "التعليم الجزائري"
+      ].filter(Boolean).join(" ");
+
+      const response = await fetch("/api/scout/search", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${data.session.access_token}`
+        },
+        body: JSON.stringify({
+          query
+        })
       });
 
-      if (error) {
-        setMessage("تعذر حفظ طلبك. يرجى المحاولة مجدداً.");
+      const searchData = await response.json();
+
+      if (!response.ok || !searchData.success) {
+        setMessage(
+          searchData.message || "تعذر تنفيذ البحث. حاول مجدداً."
+        );
+        return;
+      }
+
+      setResults(searchData.results || []);
+
+      if (!searchData.results?.length) {
+        setMessage("لم نعثر على نتائج مناسبة. جرّب تغيير عبارة البحث.");
       } else {
         setMessage(
-          "تم تسجيل طلبك بنجاح. سيتم تفعيل التوليد المباشر بعد ربط محرك الذكاء الاصطناعي بالخادم."
+          `اكتمل البحث بنجاح. عثرنا على ${searchData.results.length} نتيجة.`
         );
       }
-    } catch {
-      setMessage("حدث خطأ أثناء إرسال الطلب.");
+
+      await supabase.from("ai_jobs").insert({
+        user_id: data.session.user.id,
+        job_type: task,
+        instruction: query,
+        status: "completed"
+      });
+
+    } catch (error) {
+      console.error(error);
+      setMessage("حدث خطأ أثناء الاتصال بمحرك البحث.");
     } finally {
       setLoading(false);
     }
@@ -57,18 +97,23 @@ export default function AIPage() {
     <main dir="rtl" style={styles.page}>
       <header style={styles.header}>
         <Link href="/" style={styles.logo}>EduDz</Link>
-        <Link href="/dashboard" style={styles.back}>لوحة التحكم ←</Link>
+        <Link href="/dashboard" style={styles.back}>
+          لوحة التحكم ←
+        </Link>
       </header>
 
       <section style={styles.hero}>
         <div style={{ fontSize: 50 }}>🤖</div>
         <h1>مساعد الأستاذ الذكي</h1>
-        <p>ذكاء اصطناعي يساعدك في التحضير والتدريس والتقييم.</p>
+        <p>
+          ابحث عن الدروس والمذكرات والتمارين والمواضيع
+          والمراجع التربوية من مختلف أنحاء الإنترنت.
+        </p>
       </section>
 
       <section style={styles.container}>
         <div style={styles.panel}>
-          <h2>ماذا تريد أن تنجز اليوم؟</h2>
+          <h2>ماذا تريد أن تبحث عنه؟</h2>
 
           <label style={styles.label}>نوع المهمة</label>
           <select
@@ -76,6 +121,7 @@ export default function AIPage() {
             onChange={(e) => setTask(e.target.value)}
             style={styles.input}
           >
+            <option>بحث عن موارد تعليمية</option>
             <option>تحضير درس</option>
             <option>إنشاء اختبار</option>
             <option>إنشاء تمارين</option>
@@ -112,38 +158,64 @@ export default function AIPage() {
             style={styles.input}
           />
 
-          <label style={styles.label}>تفاصيل الطلب</label>
+          <label style={styles.label}>عبارة البحث</label>
           <textarea
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
-            placeholder="اكتب هنا بالتفصيل ما تريد من المساعد الذكي..."
+            placeholder="مثال: أبحث عن مذكرات ودروس الدوال العددية للسنة الثانية ثانوي..."
             style={styles.textarea}
           />
 
           <button
             onClick={generate}
             disabled={loading}
-            style={styles.button}
+            style={{
+              ...styles.button,
+              opacity: loading ? 0.7 : 1
+            }}
           >
-            {loading ? "جارٍ الإرسال..." : "إرسال الطلب"}
+            {loading ? "جارٍ البحث في الإنترنت..." : "🔎 ابدأ البحث"}
           </button>
 
-          {message && <p style={styles.message}>{message}</p>}
+          {message && (
+            <p style={styles.message}>{message}</p>
+          )}
         </div>
 
-        {result && (
+        {results.length > 0 && (
           <div style={styles.result}>
-            <h2>النتيجة</h2>
-            <pre style={{ whiteSpace: "pre-wrap" }}>{result}</pre>
+            <h2>نتائج البحث ({results.length})</h2>
+
+            {results.map((item, index) => (
+              <article key={`${item.url}-${index}`} style={styles.resultItem}>
+                <h3 style={styles.resultTitle}>
+                  {item.title}
+                </h3>
+
+                <p style={styles.resultDescription}>
+                  {item.content}
+                </p>
+
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={styles.resultLink}
+                >
+                  زيارة المصدر الأصلي ←
+                </a>
+              </article>
+            ))}
           </div>
         )}
 
         <div style={styles.notice}>
-          <strong>تنبيه:</strong>
+          <strong>معلومات مهمة:</strong>
           <p>
-            هذه الواجهة تسجل الطلبات في قاعدة البيانات.
-            التوليد الفعلي للإجابات يحتاج إلى ربط محرك ذكاء اصطناعي
-            آمن بالخادم، وسيكون ذلك في المرحلة التقنية التالية.
+            يستخدم EduDz Scout خدمة بحث ويب لاكتشاف المصادر
+            والموارد التعليمية. النتائج روابط ومقتطفات من مواقعها
+            الأصلية، ويجب التحقق من موثوقيتها وحقوق استخدامها
+            قبل اعتمادها أو إعادة نشرها.
           </p>
         </div>
       </section>
@@ -160,46 +232,46 @@ const styles: { [key: string]: React.CSSProperties } = {
     minHeight: "100vh",
     background: "#f5f7fb",
     color: "#20334d",
-    fontFamily: "Arial, sans-serif",
+    fontFamily: "Arial, sans-serif"
   },
   header: {
     background: "white",
     padding: "18px 6%",
     display: "flex",
-    justifyContent: "space-between",
+    justifyContent: "space-between"
   },
   logo: {
     fontSize: 28,
     color: "#1764b0",
     fontWeight: 800,
-    textDecoration: "none",
+    textDecoration: "none"
   },
   back: {
     color: "#1764b0",
-    textDecoration: "none",
+    textDecoration: "none"
   },
   hero: {
     background: "linear-gradient(120deg,#124b83,#287fc4)",
     color: "white",
     textAlign: "center",
-    padding: "45px 20px",
+    padding: "45px 20px"
   },
   container: {
     maxWidth: 800,
     width: "90%",
-    margin: "35px auto",
+    margin: "35px auto"
   },
   panel: {
     background: "white",
     padding: 25,
     borderRadius: 18,
-    boxShadow: "0 5px 20px #0000000a",
+    boxShadow: "0 5px 20px #0000000a"
   },
   label: {
     display: "block",
     marginTop: 20,
     marginBottom: 8,
-    fontWeight: 700,
+    fontWeight: 700
   },
   input: {
     width: "100%",
@@ -208,7 +280,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     borderRadius: 9,
     fontSize: 15,
     boxSizing: "border-box",
-    background: "white",
+    background: "white"
   },
   textarea: {
     width: "100%",
@@ -218,7 +290,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     borderRadius: 9,
     fontSize: 15,
     boxSizing: "border-box",
-    resize: "vertical",
+    resize: "vertical"
   },
   button: {
     width: "100%",
@@ -230,30 +302,47 @@ const styles: { [key: string]: React.CSSProperties } = {
     borderRadius: 10,
     fontSize: 16,
     fontWeight: 700,
-    cursor: "pointer",
+    cursor: "pointer"
   },
   message: {
     padding: 12,
     background: "#eef4fb",
     borderRadius: 8,
-    lineHeight: 1.8,
+    lineHeight: 1.8
   },
   result: {
     background: "white",
     padding: 25,
     borderRadius: 15,
-    marginTop: 20,
+    marginTop: 20
+  },
+  resultItem: {
+    borderBottom: "1px solid #e5eaf1",
+    padding: "18px 0"
+  },
+  resultTitle: {
+    color: "#1764b0",
+    fontSize: 18
+  },
+  resultDescription: {
+    lineHeight: 1.9,
+    color: "#526174"
+  },
+  resultLink: {
+    color: "#1764b0",
+    fontWeight: 700,
+    textDecoration: "none"
   },
   notice: {
     background: "#fff7e8",
     padding: 18,
     borderRadius: 12,
     marginTop: 20,
-    lineHeight: 1.8,
+    lineHeight: 1.8
   },
   footer: {
     textAlign: "center",
     padding: 25,
-    color: "#718096",
-  },
+    color: "#718096"
+  }
 };
