@@ -49,6 +49,41 @@ async function getAdmin(request: NextRequest) {
   return { client: adminClient, error: null };
 }
 
+// جلب الموارد
+export async function GET(request: NextRequest) {
+  try {
+    const { client, error } = await getAdmin(request);
+
+    if (!client) {
+      return NextResponse.json(
+        { success: false, message: error },
+        { status: 401 }
+      );
+    }
+
+    const { data, error: dbError } = await client
+      .from("discovered_resources")
+      .select("*")
+      .order("discovered_at", { ascending: false });
+
+    if (dbError) throw dbError;
+
+    return NextResponse.json({
+      success: true,
+      resources: data || [],
+    });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        success: false,
+        message: error instanceof Error ? error.message : "حدث خطأ",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+// قبول أو رفض الموارد
 export async function PATCH(request: NextRequest) {
   try {
     const { client, error } = await getAdmin(request);
@@ -78,16 +113,10 @@ export async function PATCH(request: NextRequest) {
       .select("id, review_status")
       .maybeSingle();
 
-    if (updateError) {
-      throw updateError;
-    }
+    if (updateError) throw updateError;
 
     if (!data) {
       throw new Error("لم يتم تحديث المورد في قاعدة البيانات");
-    }
-
-    if (data.review_status !== status) {
-      throw new Error("الحالة المحفوظة لا تطابق الحالة المطلوبة");
     }
 
     return NextResponse.json({
@@ -97,14 +126,11 @@ export async function PATCH(request: NextRequest) {
         ? "تم قبول المورد بنجاح"
         : "تم تحديث حالة المورد",
     });
-
   } catch (error) {
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error
-          ? error.message
-          : "حدث خطأ أثناء التحديث",
+        message: error instanceof Error ? error.message : "حدث خطأ أثناء التحديث",
       },
       { status: 500 }
     );
