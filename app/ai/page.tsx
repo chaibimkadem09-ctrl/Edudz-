@@ -19,6 +19,7 @@ export default function AIPage() {
   const [instruction, setInstruction] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
   async function generate() {
@@ -54,24 +55,20 @@ export default function AIPage() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${data.session.access_token}`
         },
-        body: JSON.stringify({
-          query
-        })
+        body: JSON.stringify({ query })
       });
 
       const searchData = await response.json();
 
       if (!response.ok || !searchData.success) {
-        setMessage(
-          searchData.message || "تعذر تنفيذ البحث. حاول مجدداً."
-        );
+        setMessage(searchData.message || "تعذر تنفيذ البحث.");
         return;
       }
 
       setResults(searchData.results || []);
 
       if (!searchData.results?.length) {
-        setMessage("لم نعثر على نتائج مناسبة. جرّب تغيير عبارة البحث.");
+        setMessage("لم نعثر على نتائج مناسبة.");
       } else {
         setMessage(
           `اكتمل البحث بنجاح. عثرنا على ${searchData.results.length} نتيجة.`
@@ -90,6 +87,48 @@ export default function AIPage() {
       setMessage("حدث خطأ أثناء الاتصال بمحرك البحث.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function saveResults() {
+    if (!results.length) return;
+
+    setSaving(true);
+    setMessage("");
+
+    try {
+      const { data, error } = await supabase.auth.getSession();
+
+      if (error || !data.session) {
+        setMessage("يرجى تسجيل الدخول أولاً.");
+        return;
+      }
+
+      const response = await fetch("/api/scout/save", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${data.session.access_token}`
+        },
+        body: JSON.stringify({ results })
+      });
+
+      const saveData = await response.json();
+
+      if (!response.ok || !saveData.success) {
+        setMessage(saveData.message || "تعذر حفظ النتائج.");
+        return;
+      }
+
+      setMessage(
+        "تم إرسال النتائج إلى مكتبة EduDz بنجاح، وهي الآن في انتظار المراجعة."
+      );
+
+    } catch (error) {
+      console.error(error);
+      setMessage("حدث خطأ أثناء حفظ النتائج.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -162,19 +201,16 @@ export default function AIPage() {
           <textarea
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
-            placeholder="مثال: أبحث عن مذكرات ودروس الدوال العددية للسنة الثانية ثانوي..."
+            placeholder="مثال: أبحث عن مذكرات ودروس الدوال العددية..."
             style={styles.textarea}
           />
 
           <button
             onClick={generate}
             disabled={loading}
-            style={{
-              ...styles.button,
-              opacity: loading ? 0.7 : 1
-            }}
+            style={styles.button}
           >
-            {loading ? "جارٍ البحث في الإنترنت..." : "🔎 ابدأ البحث"}
+            {loading ? "جارٍ البحث..." : "🔎 ابدأ البحث"}
           </button>
 
           {message && (
@@ -186,8 +222,19 @@ export default function AIPage() {
           <div style={styles.result}>
             <h2>نتائج البحث ({results.length})</h2>
 
+            <button
+              onClick={saveResults}
+              disabled={saving}
+              style={styles.saveButton}
+            >
+              {saving ? "جارٍ الحفظ..." : "📚 حفظ النتائج في مكتبة EduDz"}
+            </button>
+
             {results.map((item, index) => (
-              <article key={`${item.url}-${index}`} style={styles.resultItem}>
+              <article
+                key={`${item.url}-${index}`}
+                style={styles.resultItem}
+              >
                 <h3 style={styles.resultTitle}>
                   {item.title}
                 </h3>
@@ -212,10 +259,9 @@ export default function AIPage() {
         <div style={styles.notice}>
           <strong>معلومات مهمة:</strong>
           <p>
-            يستخدم EduDz Scout خدمة بحث ويب لاكتشاف المصادر
-            والموارد التعليمية. النتائج روابط ومقتطفات من مواقعها
-            الأصلية، ويجب التحقق من موثوقيتها وحقوق استخدامها
-            قبل اعتمادها أو إعادة نشرها.
+            نتائج البحث روابط ومقتطفات من مصادرها الأصلية.
+            تخضع الموارد للمراجعة والتحقق من الموثوقية
+            وحقوق الاستخدام قبل اعتمادها أو إعادة نشرها.
           </p>
         </div>
       </section>
@@ -297,6 +343,18 @@ const styles: { [key: string]: React.CSSProperties } = {
     padding: 15,
     marginTop: 22,
     background: "#1764b0",
+    color: "white",
+    border: "none",
+    borderRadius: 10,
+    fontSize: 16,
+    fontWeight: 700,
+    cursor: "pointer"
+  },
+  saveButton: {
+    width: "100%",
+    padding: 14,
+    margin: "15px 0",
+    background: "#16845b",
     color: "white",
     border: "none",
     borderRadius: 10,
