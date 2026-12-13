@@ -44,9 +44,26 @@ async function authenticate(request: NextRequest) {
     .eq("id", data.user.id)
     .maybeSingle();
 
-  if (profileError || !profile) {
-    throw new Error("تعذر قراءة بيانات الحساب.");
+  if (!tavilyResponse.ok) {
+  const errorText = await tavilyResponse.text();
+
+  let errorMessage = "لم يتمكن محرك البحث من تنفيذ الطلب.";
+
+  try {
+    const errorData = JSON.parse(errorText);
+    errorMessage =
+      errorData.detail ||
+      errorData.message ||
+      errorData.error ||
+      errorMessage;
+  } catch {
+    // نستخدم الرسالة الافتراضية إذا لم تكن الاستجابة JSON
   }
+
+  throw new Error(
+    `خطأ محرك البحث (${tavilyResponse.status}): ${String(errorMessage).slice(0, 300)}`
+  );
+}
 
   return {
     user: data.user,
