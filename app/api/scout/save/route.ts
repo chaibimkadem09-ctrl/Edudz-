@@ -4,18 +4,32 @@ import { createClient } from "@supabase/supabase-js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function getAdminClient() {
+function getClients() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!url || !serviceKey) {
-    throw new Error("إعدادات قاعدة البيانات غير مكتملة.");
+  if (!url || !anonKey || !serviceKey) {
+    throw new Error("إعدادات Supabase غير مكتملة.");
   }
 
-  return createClient(url, serviceKey);
+  return {
+    authClient: createClient(url, anonKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    }),
+    adminClient: createClient(url, serviceKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    }),
+  };
 }
 
-function isValidHttpUrl(value: string): boolean {
+function validUrl(value: string): boolean {
   try {
     const url = new URL(value);
     return url.protocol === "https:" || url.protocol === "http:";
@@ -24,26 +38,58 @@ function isValidHttpUrl(value: string): boolean {
   }
 }
 
-function isEducational(title: string, description: string): boolean {
+function educationalContent(title: string, description: string) {
   const text = `${title} ${description}`.toLowerCase();
 
-  const educationalTerms = [
+  const terms = [
     "درس", "تمرين", "تمارين", "اختبار", "فرض",
-    "موضوع", "حل", "تصحيح", "منهاج", "تعليم",
-    "رياضيات", "فيزياء", "علوم", "لغة",
-    "مذكرة", "بيداغوجيا", "برنامج", "تربية",
+    "موضوع", "تصحيح", "رياضيات", "فيزياء",
+    "علوم", "تعليم", "مذكرة", "منهاج",
     "education", "lesson", "exercise", "exam",
     "school", "curriculum", "mathematics"
   ];
 
-  return educationalTerms.some(term => text.includes(term));
+  return terms.some(term => text.includes(term));
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const adminClient = getAdminClient();
-    const body = await request.json();
+    const authorization = request.headers.get("authorization");
 
+    if (!authorization?.startsWith("Bearer ")) {
+      return NextResponse.json(
+        { success: false, message: "يجب تسجيل الدخول." },
+        { status: 401 }
+      );
+    }
+
+    const token = authorization.slice(7).trim();
+    const { authClient, adminClient } = getClients();
+
+    const { data: authData, error: authError } =
+      await authClient.auth.getUser(token);
+
+    if (authError || !authData.user) {
+      return NextResponse.json(
+        { success: false, message: "جلسة الدخول غير صالحة." },
+        { status: 401 }
+      );
+    }
+
+    const { data: profile, error: profileError } = await adminClient
+      .from("profiles")
+      .select("role")
+      .eq("id", authData.user.id)
+      .maybeSingle();
+
+    if (profileError || !profile || profile.role !== "admin") {
+      return NextResponse.json(
+        { success: false, message: "ليس لديك صلاحية تنفيذ هذه العملية." },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json();
     const results = Array.isArray(body.results) ? body.results : [];
 
     if (results.length === 0) {
@@ -51,38 +97,34 @@ export async function POST(request: NextRequest) {
         success: true,
         saved: 0,
         rejected: 0,
-        message: "لا توجد نتائج لحفظها."
+        message: "لا توجد نتائج للحفظ."
       });
     }
 
-    const accepted: any[] = [];
+    const records = [];
     let rejected = 0;
 
     for (const item of results) {
       const title = String(item.title || "").trim();
-      const sourceUrl = String(item.url || item.source_url || "").trim();
-      const description = String(item.content || item.description || "").trim();
+      const sourceUrl = String(
+        item.url || item.source_url || ""
+      ).trim();
+      const description = String(
+        item.content || item.description || ""
+      ).trim();
 
       if (
-        !title ||
         title.length < 4 ||
-        !isValidHttpUrl(sourceUrl) ||
-        !isEducational(title, description)
+        !validUrl(sourceUrl) ||
+        !educationalContent(title, description)
       ) {
         rejected++;
         continue;
       }
 
-      let hostname = "";
+      const hostname = new URL(sourceUrl).hostname;
 
-      try {
-        hostname = new URL(sourceUrl).hostname;
-      } catch {
-        rejected++;
-        continue;
-      }
-
-      accepted.push({
+      records.push({
         title: title.slice(0, 500),
         source_url: sourceUrl,
         description: description.slice(0, 5000),
@@ -92,22 +134,22 @@ export async function POST(request: NextRequest) {
         subject: body.subject || null,
         resource_type: body.task || "مورد تعليمي",
         rights_status: "pending",
-        review_status: "accepted"
+        review_status: "pending"
       });
     }
 
-    if (accepted.length === 0) {
+    if (records.length === 0) {
       return NextResponse.json({
         success: true,
         saved: 0,
         rejected,
-        message: "لم نعثر على موارد تعليمية مستوفية للشروط."
+        message: "لم يتم العثور على موارد مستوفية للشروط."
       });
     }
 
     const { data, error } = await adminClient
       .from("discovered_resources")
-      .upsert(accepted, {
+      .upsert(records, {
         onConflict: "source_url",
         ignoreDuplicates: true
       })
@@ -116,25 +158,31 @@ export async function POST(request: NextRequest) {
     if (error) {
       console.error("EduDz save error:", error.message);
 
-      return NextResponse.json({
-        success: false,
-        message: "تعذر حفظ الموارد في قاعدة البيانات."
-      }, { status: 500 });
+      return NextResponse.json(
+        {
+          success: false,
+          message: "تعذر حفظ الموارد."
+        },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({
       success: true,
       saved: data?.length || 0,
       rejected,
-      message: "اكتمل فحص الموارد وحفظ المقبول منها."
+      message: "تم حفظ الموارد المقبولة للفحص."
     });
 
   } catch (error) {
     console.error("EduDz save error:", error);
 
-    return NextResponse.json({
-      success: false,
-      message: "حدث خطأ أثناء معالجة الموارد."
-    }, { status: 500 });
+    return NextResponse.json(
+      {
+        success: false,
+        message: "حدث خطأ أثناء معالجة الموارد."
+      },
+      { status: 500 }
+    );
   }
-}
+      }
