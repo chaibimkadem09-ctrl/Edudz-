@@ -44,26 +44,13 @@ async function authenticate(request: NextRequest) {
     .eq("id", data.user.id)
     .maybeSingle();
 
-  if (!tavilyResponse.ok) {
-  const errorText = await tavilyResponse.text();
-
-  let errorMessage = "لم يتمكن محرك البحث من تنفيذ الطلب.";
-
-  try {
-    const errorData = JSON.parse(errorText);
-    errorMessage =
-      errorData.detail ||
-      errorData.message ||
-      errorData.error ||
-      errorMessage;
-  } catch {
-    // نستخدم الرسالة الافتراضية إذا لم تكن الاستجابة JSON
+  if (profileError) {
+    throw new Error("تعذر التحقق من ملف الأستاذ.");
   }
 
-  throw new Error(
-    `خطأ محرك البحث (${tavilyResponse.status}): ${String(errorMessage).slice(0, 300)}`
-  );
-}
+  if (!profile) {
+    throw new Error("لم يتم العثور على ملف المستخدم.");
+  }
 
   return {
     user: data.user,
@@ -120,34 +107,44 @@ export async function POST(request: NextRequest) {
       .filter(Boolean)
       .join(" ");
 
-    const tavilyResponse = await fetch(
-      "https://api.tavily.com/search",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          api_key: tavilyKey,
-          query: searchQuery,
-          search_depth: "advanced",
-          topic: "general",
-          max_results: 10,
-          include_answer: false,
-          include_raw_content: false,
-        }),
-        cache: "no-store",
-      }
-    );
+    let tavilyResponse: Response;
+
+    try {
+      tavilyResponse = await fetch(
+        "https://api.tavily.com/search",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            api_key: tavilyKey,
+            query: searchQuery,
+            search_depth: "advanced",
+            topic: "general",
+            max_results: 10,
+            include_answer: false,
+            include_raw_content: false,
+          }),
+          cache: "no-store",
+        }
+      );
+    } catch {
+      throw new Error("تعذر الوصول إلى خدمة البحث. تحقق من الاتصال بالإنترنت.");
+    }
 
     if (!tavilyResponse.ok) {
-  const errorText = await tavilyResponse.text();
+      const errorText = await tavilyResponse.text();
 
-  console.error("Tavily API error:", tavilyResponse.status, errorText);
+      console.error(
+        "Tavily API error:",
+        tavilyResponse.status,
+        errorText
+      );
 
-  throw new Error(
-    `خطأ محرك البحث (${tavilyResponse.status}): ${errorText.slice(0, 300)}`
-  );
+      throw new Error(
+        `خطأ محرك البحث (${tavilyResponse.status}): ${errorText.slice(0, 300)}`
+      );
     }
 
     const searchData = await tavilyResponse.json();
@@ -186,8 +183,10 @@ export async function POST(request: NextRequest) {
         .select("id");
 
       if (saveError) {
+        console.error("Save resources error:", saveError.message);
+
         throw new Error(
-          "تم البحث، لكن تعذر حفظ النتائج: " + saveError.message
+          "اكتمل البحث، لكن تعذر حفظ النتائج في قاعدة البيانات."
         );
       }
 
@@ -200,19 +199,24 @@ export async function POST(request: NextRequest) {
       results,
       total: results.length,
       saved: savedCount,
-      message: "اكتمل البحث وحُفظت الروابط الجديدة.",
+      message: "اكتمل البحث بنجاح.",
     });
 
   } catch (error) {
+    console.error(
+      "EduDz search error:",
+      error instanceof Error ? error.message : error
+    );
+
     return NextResponse.json(
       {
         success: false,
         message:
           error instanceof Error
             ? error.message
-            : "حدث خطأ أثناء البحث.",
+            : "حدث خطأ غير متوقع أثناء البحث.",
       },
       { status: 500 }
     );
   }
-}
+        }
