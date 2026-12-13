@@ -141,7 +141,13 @@ export async function POST(request: NextRequest) {
     );
 
     if (!tavilyResponse.ok) {
-      throw new Error("تعذر الاتصال بمحرك البحث.");
+  const errorText = await tavilyResponse.text();
+
+  console.error("Tavily API error:", tavilyResponse.status, errorText);
+
+  throw new Error(
+    `خطأ محرك البحث (${tavilyResponse.status}): ${errorText.slice(0, 300)}`
+  );
     }
 
     const searchData = await tavilyResponse.json();
