@@ -18,6 +18,28 @@ type Resource = {
   created_at?: string;
 };
 
+function getResourceUrl(item: Resource): string | null {
+  const rawUrl = item.file_url?.trim() || item.source_url?.trim();
+
+  if (!rawUrl) return null;
+
+  const preparedUrl = /^https?:\/\//i.test(rawUrl)
+    ? rawUrl
+    : `https://${rawUrl}`;
+
+  try {
+    const url = new URL(preparedUrl);
+
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+      return null;
+    }
+
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 export default function ResourcesPage() {
   const [resources, setResources] = useState<Resource[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,8 +78,9 @@ export default function ResourcesPage() {
       new Set(
         resources
           .map((item) => item[key])
-          .filter((value): value is string =>
-            typeof value === "string" && value.trim() !== ""
+          .filter(
+            (value): value is string =>
+              typeof value === "string" && value.trim() !== ""
           )
       )
     );
@@ -140,7 +163,9 @@ export default function ResourcesPage() {
             >
               <option value="">جميع الأطوار</option>
               {unique("stage").map((v) => (
-                <option key={v} value={v}>{v}</option>
+                <option key={v} value={v}>
+                  {v}
+                </option>
               ))}
             </select>
 
@@ -151,12 +176,15 @@ export default function ResourcesPage() {
             >
               <option value="">جميع المستويات</option>
               {unique("level")
-                .filter((v) =>
-                  !stage ||
-                  resources.some((r) => r.stage === stage && r.level === v)
+                .filter(
+                  (v) =>
+                    !stage ||
+                    resources.some((r) => r.stage === stage && r.level === v)
                 )
                 .map((v) => (
-                  <option key={v} value={v}>{v}</option>
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
                 ))}
             </select>
 
@@ -167,7 +195,9 @@ export default function ResourcesPage() {
             >
               <option value="">جميع المواد</option>
               {unique("subject").map((v) => (
-                <option key={v} value={v}>{v}</option>
+                <option key={v} value={v}>
+                  {v}
+                </option>
               ))}
             </select>
 
@@ -178,7 +208,9 @@ export default function ResourcesPage() {
             >
               <option value="">جميع أنواع الموارد</option>
               {unique("resource_type").map((v) => (
-                <option key={v} value={v}>{v}</option>
+                <option key={v} value={v}>
+                  {v}
+                </option>
               ))}
             </select>
           </div>
@@ -215,51 +247,59 @@ export default function ResourcesPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {filteredResources.map((item) => (
-                <article
-                  key={item.id}
-                  className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
-                >
-                  <div className="mb-3 flex flex-wrap gap-2">
-                    {item.stage && (
-                      <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
-                        {item.stage}
-                      </span>
+              {filteredResources.map((item) => {
+                const resourceUrl = getResourceUrl(item);
+
+                return (
+                  <article
+                    key={item.id}
+                    className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
+                  >
+                    <div className="mb-3 flex flex-wrap gap-2">
+                      {item.stage && (
+                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
+                          {item.stage}
+                        </span>
+                      )}
+
+                      {item.resource_type && (
+                        <span className="rounded-full bg-blue-50 px-3 py-1 text-xs text-blue-800">
+                          {item.resource_type}
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 className="text-lg font-bold leading-relaxed">
+                      {item.title}
+                    </h3>
+
+                    <p className="mt-3 flex-1 text-sm leading-7 text-slate-600">
+                      {item.description || "لا يوجد وصف متاح لهذا المورد."}
+                    </p>
+
+                    <div className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm text-slate-600">
+                      {item.level && <p>المستوى: {item.level}</p>}
+                      {item.subject && <p>المادة: {item.subject}</p>}
+                      <p>المصدر: {item.source_name}</p>
+                    </div>
+
+                    {resourceUrl ? (
+                      <a
+                        href={resourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-5 block rounded-xl bg-teal-700 px-4 py-3 text-center font-semibold text-white transition hover:bg-teal-800"
+                      >
+                        الاطلاع على المورد ↗
+                      </a>
+                    ) : (
+                      <div className="mt-5 rounded-xl bg-slate-100 px-4 py-3 text-center text-sm text-slate-500">
+                        الرابط غير متاح حالياً
+                      </div>
                     )}
-
-                    {item.resource_type && (
-                      <span className="rounded-full bg-blue-50 px-3 py-1 text-xs text-blue-800">
-                        {item.resource_type}
-                      </span>
-                    )}
-                  </div>
-
-                  <h3 className="text-lg font-bold leading-relaxed">
-                    {item.title}
-                  </h3>
-
-                  <p className="mt-3 flex-1 text-sm leading-7 text-slate-600">
-                    {item.description || "لا يوجد وصف متاح لهذا المورد."}
-                  </p>
-
-                  <div className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm text-slate-600">
-                    {item.level && <p>المستوى: {item.level}</p>}
-                    {item.subject && <p>المادة: {item.subject}</p>}
-                    <p>المصدر: {item.source_name}</p>
-                  </div>
-
-                  {(item.file_url || item.source_url) && (
-                    <a
-                      href={item.file_url || item.source_url || "#"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-5 block rounded-xl bg-teal-700 px-4 py-3 text-center font-semibold text-white transition hover:bg-teal-800"
-                    >
-                      الاطلاع على المورد
-                    </a>
-                  )}
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           )}
         </div>
@@ -270,4 +310,4 @@ export default function ResourcesPage() {
       </footer>
     </main>
   );
-                     }
+                  }
