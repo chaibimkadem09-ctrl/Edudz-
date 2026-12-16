@@ -94,7 +94,6 @@ export default function LoginPage() {
       dir="rtl"
       className="relative min-h-screen overflow-hidden bg-[#f5f2e9] text-[#183c32]"
     >
-      {/* خلفية زخرفية */}
       <div
         className="pointer-events-none absolute inset-0 opacity-[0.08]"
         style={{
@@ -104,7 +103,6 @@ export default function LoginPage() {
         }}
       />
 
-      {/* الشريط العلوي */}
       <header className="relative z-10 flex items-center justify-between border-b border-[#d9d0bd] bg-[#f5f2e9]/90 px-5 py-5 sm:px-12">
         <a href="/" className="flex items-center gap-3">
           <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#174638] text-2xl font-black text-[#d8b56b] shadow-lg">
@@ -128,10 +126,7 @@ export default function LoginPage() {
         </a>
       </header>
 
-      {/* المحتوى الرئيسي */}
       <div className="relative z-10 mx-auto grid min-h-[calc(100vh-82px)] max-w-7xl items-center gap-12 px-5 py-12 lg:grid-cols-2 lg:px-12">
-
-        {/* الجانب التعريفي */}
         <section className="relative hidden min-h-[570px] flex-col justify-center overflow-hidden rounded-[2rem] bg-[#174638] p-12 text-white shadow-2xl lg:flex">
           <div
             className="pointer-events-none absolute inset-0 opacity-[0.12]"
@@ -197,7 +192,6 @@ export default function LoginPage() {
           </div>
         </section>
 
-        {/* نموذج التسجيل */}
         <section className="mx-auto w-full max-w-lg">
           <div className="mb-8 text-center lg:text-right">
             <span className="mb-4 inline-block text-sm font-bold tracking-widest text-[#ad8540]">
@@ -216,8 +210,6 @@ export default function LoginPage() {
           </div>
 
           <div className="rounded-[1.8rem] border border-[#e3dac8] bg-white p-6 shadow-[0_20px_60px_rgba(23,70,56,0.10)] sm:p-9">
-
-            {/* التبديل بين الدخول والتسجيل */}
             <div className="mb-8 grid grid-cols-2 gap-2 rounded-xl bg-[#f2f0e9] p-1.5">
               <button
                 type="button"
@@ -339,4 +331,3 @@ export default function LoginPage() {
     </main>
   );
           }
-          
