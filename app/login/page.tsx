@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
@@ -16,12 +16,15 @@ export default function LoginPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("mode") === "signup") setMode("signup");
+
+    if (params.get("mode") === "signup") {
+      setMode("signup");
+    }
   }, []);
 
   const isSignup = mode === "signup";
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setMessage("");
 
@@ -45,7 +48,9 @@ export default function LoginPage() {
           email: cleanEmail,
           password,
           options: {
-            data: { full_name: name.trim() },
+            data: {
+              full_name: name.trim(),
+            },
           },
         });
 
@@ -108,10 +113,12 @@ export default function LoginPage() {
           <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#174638] text-2xl font-black text-[#d8b56b] shadow-lg">
             E
           </span>
+
           <span>
             <b className="block text-2xl font-black tracking-tight text-[#174638]">
               Edu<span className="text-[#b28a43]">Dz</span>
             </b>
+
             <small className="text-xs text-[#68776e]">
               رفيق الأستاذ من التحضير إلى التقييم
             </small>
@@ -172,17 +179,25 @@ export default function LoginPage() {
               <div>
                 <span className="mb-2 block text-2xl">📚</span>
                 <b className="block text-sm">المكتبة التربوية</b>
-                <small className="text-xs text-white/55">مصادر وموارد</small>
+                <small className="text-xs text-white/55">
+                  مصادر وموارد
+                </small>
               </div>
+
               <div>
                 <span className="mb-2 block text-2xl">✒</span>
                 <b className="block text-sm">فضاء الأستاذ</b>
-                <small className="text-xs text-white/55">تحضير وتقييم</small>
+                <small className="text-xs text-white/55">
+                  تحضير وتقييم
+                </small>
               </div>
+
               <div>
                 <span className="mb-2 block text-2xl">✦</span>
                 <b className="block text-sm">المساعد الذكي</b>
-                <small className="text-xs text-white/55">أدوات مبتكرة</small>
+                <small className="text-xs text-white/55">
+                  أدوات مبتكرة
+                </small>
               </div>
             </div>
           </div>
@@ -248,6 +263,7 @@ export default function LoginPage() {
                   <label className="mb-2 block text-sm font-bold text-[#345447]">
                     الاسم الكامل
                   </label>
+
                   <input
                     required
                     type="text"
@@ -263,6 +279,7 @@ export default function LoginPage() {
                 <label className="mb-2 block text-sm font-bold text-[#345447]">
                   البريد الإلكتروني
                 </label>
+
                 <input
                   required
                   type="email"
@@ -278,6 +295,7 @@ export default function LoginPage() {
                 <label className="mb-2 block text-sm font-bold text-[#345447]">
                   كلمة المرور
                 </label>
+
                 <input
                   required
                   minLength={8}
@@ -297,8 +315,9 @@ export default function LoginPage() {
                 {loading
                   ? "يرجى الانتظار..."
                   : isSignup
-                  ? "إنشاء حسابي"
-                  : "الدخول إلى فضاء الأستاذ"}
+                    ? "إنشاء حسابي"
+                    : "الدخول إلى فضاء الأستاذ"}
+
                 <span className="text-[#d8b56b] transition group-hover:-translate-x-1">
                   ←
                 </span>
@@ -330,4 +349,4 @@ export default function LoginPage() {
       </div>
     </main>
   );
-  }
+}
