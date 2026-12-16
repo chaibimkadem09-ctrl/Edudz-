@@ -1,194 +1,447 @@
 import Link from "next/link";
 
-const services = [
+const phases = [
   {
-    icon: "📚",
-    title: "المكتبة التربوية",
-    description: "دروس ومذكرات واختبارات وموارد تعليمية لجميع الأطوار.",
+    number: "01",
+    icon: "🌱",
+    title: "التحضيري",
+    description: "موارد وأنشطة تعليمية مناسبة لمرحلة التحضير.",
     href: "/resources",
-    color: "blue",
   },
   {
-    icon: "🤖",
-    title: "الذكاء الاصطناعي",
-    description: "ابحث عن الموارد التعليمية وساعد في إعداد أعمالك التربوية.",
-    href: "/ai",
-    color: "purple",
+    number: "02",
+    icon: "📚",
+    title: "الابتدائي",
+    description: "دروس ومذكرات وتمارين لجميع مستويات الابتدائي.",
+    href: "/resources",
   },
   {
+    number: "03",
     icon: "🎓",
-    title: "فضاء الترسيم",
-    description: "موارد ونماذج تساعد الأستاذ في التحضير للترسيم.",
-    href: "/registration",
-    color: "green",
+    title: "المتوسط",
+    description: "موارد تعليمية واختبارات وفق البرامج الرسمية.",
+    href: "/resources",
   },
   {
-    icon: "👨‍🏫",
-    title: "فضاء الأستاذ",
-    description: "إدارة حسابك والوصول إلى خدمات المنصة.",
-    href: "/dashboard",
-    color: "orange",
+    number: "04",
+    icon: "🏛️",
+    title: "الثانوي",
+    description: "مراجع ودروس ومواضيع لمختلف الشعب والمستويات.",
+    href: "/resources",
+  },
+];
+
+const resources = [
+  {
+    icon: "📖",
+    tag: "المراجع والدروس",
+    title: "الدروس التعليمية",
+    description: "دروس منظمة ومراجع تساعد الأستاذ في التحضير.",
+    href: "/resources",
+  },
+  {
+    icon: "📝",
+    tag: "التحضير",
+    title: "المذكرات التربوية",
+    description: "نماذج مذكرات ووسائل التحضير البيداغوجي.",
+    href: "/resources",
+  },
+  {
+    icon: "📊",
+    tag: "التقييم",
+    title: "الاختبارات والمواضيع",
+    description: "مواضيع وتمارين ونماذج للتقييم والتقويم.",
+    href: "/resources",
+  },
+  {
+    icon: "✅",
+    tag: "التصحيح",
+    title: "الحلول وسلم التنقيط",
+    description: "حلول مفصلة ونماذج تصحيح تساعد في التقييم.",
+    href: "/resources",
   },
 ];
 
 export default function Home() {
   return (
-    <main dir="rtl" className="min-h-screen bg-[#f5f7f5] text-slate-800">
+    <main className="edudz" dir="rtl">
 
-      <header className="sticky top-0 z-50 border-b bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
+      {/* الشريط العلوي */}
+      <div className="topline">
+        <span>المنصة التربوية الجزائرية</span>
+        <span>EduDz | رفيق الأستاذ من التحضير إلى التقييم</span>
+      </div>
 
-          <Link href="/" className="text-2xl font-black text-emerald-800">
-            EduDz
-          </Link>
+      {/* رأس الصفحة */}
+      <header className="site-header">
 
-          <nav className="hidden items-center gap-7 md:flex">
-            <Link href="/" className="hover:text-emerald-700">الرئيسية</Link>
-            <Link href="/resources" className="hover:text-emerald-700">المكتبة</Link>
-            <Link href="/ai" className="hover:text-emerald-700">الذكاء الاصطناعي</Link>
-            <Link href="/dashboard" className="hover:text-emerald-700">فضاء الأستاذ</Link>
-          </nav>
+        <Link href="/" className="brand">
+          <span className="brand-mark">E</span>
+          <span>
+            <b>Edu<span>Dz</span></b>
+            <small>رفيق الأستاذ من التحضير إلى التقييم</small>
+          </span>
+        </Link>
 
-          <Link
-            href="/login"
-            className="rounded-xl bg-emerald-700 px-5 py-2.5 font-bold text-white transition hover:bg-emerald-800"
-          >
-            تسجيل الدخول
-          </Link>
+        <nav className="main-nav">
+          <Link href="/">الرئيسية</Link>
+          <Link href="/resources">المكتبة التربوية</Link>
+          <Link href="/ai">الذكاء الاصطناعي</Link>
+          <Link href="/registration">فضاء الترسيم</Link>
+          <Link href="/dashboard">فضاء الأستاذ</Link>
+        </nav>
 
-        </div>
+        <Link href="/login" className="login-link">
+          تسجيل الدخول <span>←</span>
+        </Link>
+
       </header>
 
-      <section className="relative overflow-hidden bg-gradient-to-bl from-emerald-950 via-emerald-800 to-teal-700 px-5 py-24 text-white">
+      {/* الواجهة الرئيسية */}
+      <section className="hero">
 
-        <div className="pointer-events-none absolute inset-0 opacity-10"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 1px 1px, white 1px, transparent 0)",
-            backgroundSize: "24px 24px",
-          }}
-        />
+        <div className="hero-copy">
 
-        <div className="relative mx-auto max-w-5xl text-center">
-
-          <span className="mb-6 inline-block rounded-full border border-white/30 px-5 py-2 text-sm">
+          <div className="eyebrow">
+            <span className="eyebrow-dot"></span>
             المنصة التربوية الجزائرية
-          </span>
+          </div>
 
-          <h1 className="mb-7 text-4xl font-black leading-tight md:text-6xl">
-            EduDz
-            <span className="mt-4 block text-2xl font-bold text-emerald-100 md:text-3xl">
-              رفيق الأستاذ من التحضير إلى التقييم
-            </span>
+          <h1>
+            المعرفة تبدأ
+            <br />
+            من <em>هنا</em>...
           </h1>
 
-          <p className="mx-auto mb-10 max-w-3xl text-lg leading-9 text-emerald-50">
-            فضاء تربوي متكامل يجمع الموارد التعليمية والأدوات الذكية
-            والخدمات التي يحتاجها الأستاذ الجزائري في مسيرته المهنية.
+          <p>
+            EduDz فضاء تربوي يجمع الأستاذ الجزائري بمصادر المعرفة
+            والموارد التعليمية والأدوات الذكية، ويساعده في التحضير
+            والتدريس والتقييم وتطوير أدائه المهني.
           </p>
 
-          <div className="flex flex-wrap justify-center gap-4">
+          <div className="hero-actions">
 
-            <Link
-              href="/register"
-              className="rounded-xl bg-white px-8 py-4 font-bold text-emerald-900 transition hover:bg-emerald-50"
-            >
-              أنشئ حسابك
+            <Link href="/register" className="btn btn-primary">
+              ابدأ رحلتك معنا <span>←</span>
             </Link>
 
-            <Link
-              href="/resources"
-              className="rounded-xl border border-white/50 px-8 py-4 font-bold text-white transition hover:bg-white/10"
-            >
-              اكتشف المكتبة
+            <Link href="/resources" className="btn btn-ghost">
+              اكتشف المكتبة <span>↗</span>
             </Link>
 
           </div>
+
+          <div className="hero-note">
+            <span>✦</span>
+            فضاء يجمع الموارد والخدمات التربوية في مكان واحد.
+          </div>
+
         </div>
+
+        {/* العنصر البصري */}
+        <div className="hero-art">
+
+          <div className="art-tile tile-one">
+            التحضير والتخطيط <b>✦</b>
+          </div>
+
+          <div className="art-card">
+
+            <div className="art-card-top">
+              <span>EduDz</span>
+              <span className="live-dot">● فضاء الأستاذ</span>
+            </div>
+
+            <div className="art-symbol">✒</div>
+
+            <div className="art-card-title">
+              رفيق الأستاذ
+            </div>
+
+            <div className="art-lines">
+              <i></i>
+              <i></i>
+              <i></i>
+            </div>
+
+            <div className="art-card-bottom">
+              <span>المعرفة</span>
+              <span>التعليم</span>
+            </div>
+
+          </div>
+
+          <div className="art-tile tile-two">
+            الذكاء الاصطناعي <b>✦</b>
+          </div>
+
+          <div className="art-stamp">E</div>
+
+        </div>
+
       </section>
 
-      <section className="mx-auto max-w-7xl px-5 py-20">
+      {/* مميزات المنصة */}
+      <section className="trust-strip">
 
-        <div className="mb-12 text-center">
-          <h2 className="mb-4 text-3xl font-black text-emerald-950">
-            خدمات EduDz
-          </h2>
-
-          <p className="text-slate-600">
-            كل ما يحتاجه الأستاذ في مكان واحد.
-          </p>
+        <div>
+          <b>04</b>
+          <span>أطوار تعليمية</span>
         </div>
 
-        <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <b>📚</b>
+          <span>موارد تربوية</span>
+        </div>
 
-          {services.map((service) => (
+        <div>
+          <b>🤖</b>
+          <span>أدوات ذكية</span>
+        </div>
+
+        <div>
+          <b>🎓</b>
+          <span>فضاء الترسيم</span>
+        </div>
+
+      </section>
+
+      {/* الأطوار التعليمية */}
+      <section className="section phases-section">
+
+        <div className="section-heading">
+
+          <div>
+            <span className="kicker">المسار التعليمي</span>
+            <h2>جميع <em>الأطوار التعليمية</em></h2>
+          </div>
+
+          <p>
+            موارد وخدمات تربوية تغطي مختلف مراحل التعليم
+            في الجزائر.
+          </p>
+
+        </div>
+
+        <div className="phase-grid">
+
+          {phases.map((phase) => (
             <Link
-              key={service.title}
-              href={service.href}
-              className="group rounded-3xl border border-slate-100 bg-white p-7 shadow-sm transition duration-300 hover:-translate-y-2 hover:shadow-xl"
+              href={phase.href}
+              key={phase.number}
+              className="phase-card"
             >
 
-              <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 text-4xl transition group-hover:bg-emerald-100">
-                {service.icon}
+              <div className="phase-card-head">
+                <span>{phase.number}</span>
+                <span className="phase-icon">{phase.icon}</span>
               </div>
 
-              <h3 className="mb-4 text-xl font-black text-emerald-950">
-                {service.title}
-              </h3>
+              <h3>{phase.title}</h3>
 
-              <p className="mb-6 leading-8 text-slate-600">
-                {service.description}
-              </p>
+              <p>{phase.description}</p>
 
-              <span className="font-bold text-emerald-700">
-                اكتشف الخدمة ←
+              <span className="card-arrow">
+                اكتشف الموارد <b>←</b>
               </span>
 
             </Link>
           ))}
 
         </div>
+
       </section>
 
-      <section className="bg-emerald-50 px-5 py-16">
-        <div className="mx-auto max-w-5xl text-center">
+      {/* المكتبة التربوية */}
+      <section className="library-section">
 
-          <h2 className="mb-5 text-3xl font-black text-emerald-950">
-            جميع الأطوار التعليمية
-          </h2>
+        <div className="section">
 
-          <p className="mb-8 leading-8 text-slate-600">
-            موارد وخدمات موجهة لمختلف مراحل التعليم في الجزائر.
-          </p>
+          <div className="section-heading">
 
-          <div className="flex flex-wrap justify-center gap-3">
-            {["التحضيري", "الابتدائي", "المتوسط", "الثانوي"].map((item) => (
-              <span
-                key={item}
-                className="rounded-xl border border-emerald-200 bg-white px-6 py-3 font-bold text-emerald-800"
+            <div>
+              <span className="kicker">المعرفة في متناولك</span>
+              <h2>المكتبة <em>التربوية</em></h2>
+            </div>
+
+            <p>
+              فضاء مخصص للموارد التعليمية والمراجع والمذكرات
+              والاختبارات.
+            </p>
+
+          </div>
+
+          <div className="resource-grid">
+
+            {resources.map((resource) => (
+              <Link
+                href={resource.href}
+                key={resource.title}
+                className="resource-card"
               >
-                {item}
-              </span>
+
+                <div className="resource-top">
+                  <span className="resource-icon">
+                    {resource.icon}
+                  </span>
+
+                  <span className="resource-tag">
+                    {resource.tag}
+                  </span>
+                </div>
+
+                <h3>{resource.title}</h3>
+
+                <p>{resource.description}</p>
+
+                <span className="resource-link">
+                  تصفح الموارد <b>←</b>
+                </span>
+
+              </Link>
             ))}
+
           </div>
 
         </div>
+
       </section>
 
-      <footer className="bg-emerald-950 px-5 py-10 text-center text-white">
+      {/* الذكاء الاصطناعي */}
+      <section className="section ai-section">
 
-        <h2 className="mb-3 text-2xl font-black">EduDz</h2>
+        <div className="ai-copy">
 
-        <p className="mb-5 text-emerald-100">
-          رفيق الأستاذ من التحضير إلى التقييم
-        </p>
+          <span className="kicker light-kicker">
+            EduDz Intelligence
+          </span>
 
-        <p className="text-sm text-emerald-200">
-          © {new Date().getFullYear()} EduDz - جميع الحقوق محفوظة
-        </p>
+          <h2>
+            الذكاء الاصطناعي
+            <br />
+            في خدمة <em>الأستاذ</em>
+          </h2>
+
+          <p>
+            أدوات ذكية تساعد على البحث عن الموارد التعليمية
+            وإعداد الدروس والاختبارات والتمارين والحلول
+            والوثائق التربوية.
+          </p>
+
+          <Link href="/ai" className="btn btn-light">
+            اكتشف المساعد الذكي <span>←</span>
+          </Link>
+
+        </div>
+
+        <div className="ai-panel">
+
+          <div className="ai-panel-head">
+            <span>المساعد التربوي الذكي</span>
+            <span className="ai-status">EduDz AI</span>
+          </div>
+
+          <div className="ai-question">
+            ماذا تريد أن تنجز اليوم؟
+          </div>
+
+          <div className="ai-option">
+            <span>✦</span>
+            تحضير درس
+            <b>←</b>
+          </div>
+
+          <div className="ai-option">
+            <span>✦</span>
+            إنشاء اختبار
+            <b>←</b>
+          </div>
+
+          <div className="ai-option">
+            <span>✦</span>
+            إعداد تمارين
+            <b>←</b>
+          </div>
+
+          <div className="ai-option">
+            <span>✦</span>
+            حل موضوع وسلم التنقيط
+            <b>←</b>
+          </div>
+
+          <div className="ai-foot">
+            مساعد ذكي لدعم الأعمال والتحضيرات التربوية.
+          </div>
+
+        </div>
+
+      </section>
+
+      {/* فضاء الترسيم */}
+      <section className="section tenure-section">
+
+        <div className="tenure-icon">🎓</div>
+
+        <div>
+          <span className="kicker">المسار المهني</span>
+
+          <h2>فضاء الترسيم</h2>
+
+          <p>
+            موارد ونماذج وتوجيهات تساعد الأساتذة المتربصين
+            والمتعاقدين في التحضير لمرحلة الترسيم.
+          </p>
+        </div>
+
+        <Link href="/registration" className="btn btn-outline">
+          اكتشف الفضاء <span>←</span>
+        </Link>
+
+      </section>
+
+      {/* إنشاء الحساب */}
+      <section className="account-cta">
+
+        <div>
+          <span className="kicker light-kicker">
+            مرحباً بك في EduDz
+          </span>
+
+          <h2>اجعل رحلتك التعليمية أكثر تنظيماً</h2>
+
+          <p>
+            انضم إلى فضاء يجمع المعرفة والموارد والأدوات التربوية.
+          </p>
+        </div>
+
+        <Link href="/register" className="btn btn-light">
+          إنشاء حساب جديد <span>←</span>
+        </Link>
+
+      </section>
+
+      {/* تذييل الموقع */}
+      <footer className="footer">
+
+        <Link href="/" className="brand footer-brand">
+          <span className="brand-mark">E</span>
+
+          <span>
+            <b>Edu<span>Dz</span></b>
+            <small>رفيق الأستاذ من التحضير إلى التقييم</small>
+          </span>
+        </Link>
+
+        <span>
+          منصة تربوية جزائرية لخدمة الأستاذ والتعليم.
+        </span>
+
+        <span>
+          © {new Date().getFullYear()} EduDz
+        </span>
 
       </footer>
 
     </main>
   );
-}
+      }
