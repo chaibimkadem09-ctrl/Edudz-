@@ -62,11 +62,23 @@ function cleanText(value: string): string {
 }
 
 function extractTag(block: string, tag: string): string {
+  const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
   const match = block.match(
-    new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, "i")
+    new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, "i")
   );
 
   return match ? decode(match[1].trim()) : "";
+}
+
+function getAttribute(tag: string, name: string): string {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  const match = tag.match(
+    new RegExp(`\\b${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i")
+  );
+
+  return decode(match?.[1] || match?.[2] || match?.[3] || "");
 }
 
 function validDate(value: string): string | null {
@@ -77,6 +89,46 @@ function validDate(value: string): string | null {
   return Number.isNaN(date.getTime())
     ? null
     : date.toISOString();
+}
+
+function resolveSameHost(
+  value: string,
+  baseUrl: string
+): string | null {
+  try {
+    const base = new URL(baseUrl);
+    const target = new URL(value, base);
+
+    if (
+      target.protocol !== "https:" ||
+      target.hostname.toLowerCase() !== base.hostname.toLowerCase() ||
+      target.username ||
+      target.password
+    ) {
+      return null;
+    }
+
+    return target.href;
+  } catch {
+    return null;
+  }
+}
+
+function isDocumentUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const path = decodeURIComponent(url.pathname).toLowerCase();
+
+    return /\.(pdf|doc|docx|ppt|pptx|xls|xlsx|odt|zip)$/i.test(path);
+  } catch {
+    return false;
+  }
+}
+
+function isDocumentType(value: string): boolean {
+  return /application\/pdf|application\/msword|application\/vnd\.openxmlformats|application\/vnd\.ms-|application\/vnd\.oasis\.opendocument|application\/zip/i.test(
+    value
+  );
 }
 
 function classify(title: string, description: string) {
@@ -148,19 +200,25 @@ function classify(title: string, description: string) {
   };
 }
 
-function parseFeed(xml: string): ResourceItem[] {
+/* استخراج الموارد والمرفقات من RSS و Atom */
+function parseFeed(xml: string, baseUrl: string): ResourceItem[] {
   const blocks = xml.match(/<(item|entry)\b[\s\S]*?<\/\1>/gi) || [];
 
   return blocks.map((item) => {
     const title = extractTag(item, "title");
 
     const linkTag = item.match(/<link\b[^>]*>/i);
-    const linkAttribute = linkTag?.[0].match(/href=["']([^"']+)["']/i);
+    const linkAttribute = linkTag?.[0]
+      ? getAttribute(linkTag[0], "href")
+      : "";
+
+    const linkValue =
+      extractTag(item, "link") ||
+      linkAttribute ||
+      extractTag(item, "guid");
 
     const link =
-      extractTag(item, "link") ||
-      linkAttribute?.[1] ||
-      extractTag(item, "guid");
+      resolveSameHost(linkValue.trim(), baseUrl) || "";
 
     const description =
       extractTag(item, "description") ||
@@ -172,17 +230,43 @@ function parseFeed(xml: string): ResourceItem[] {
       extractTag(item, "published") ||
       extractTag(item, "updated");
 
+    let fileUrl: string | null = null;
+
+    const attachments =
+      item.match(/<(?:enclosure|media:content|media:thumbnail)\b[^>]*>/gi) || [];
+
+    for (const attachment of attachments) {
+      const attachmentUrl =
+        getAttribute(attachment, "url") ||
+        getAttribute(attachment, "href");
+
+      const attachmentType =
+        getAttribute(attachment, "type");
+
+      const resolved = resolveSameHost(attachmentUrl, baseUrl);
+
+      if (
+        resolved &&
+        (isDocumentUrl(resolved) || isDocumentType(attachmentType))
+      ) {
+        fileUrl = resolved;
+        break;
+      }
+    }
+
     return {
       title: cleanText(title),
-      link: link.trim(),
+      link,
       description: cleanText(description),
       published,
-      fileUrl: null,
+      fileUrl,
     };
-  }).filter((item) => item.title && item.link)
+  })
+    .filter((item) => item.title && item.link)
     .slice(0, MAX_ITEMS_PER_SOURCE);
 }
 
+/* استخراج روابط الملفات من صفحات HTML */
 function parseHtml(html: string, baseUrl: string): ResourceItem[] {
   const results: ResourceItem[] = [];
 
@@ -191,38 +275,43 @@ function parseHtml(html: string, baseUrl: string): ResourceItem[] {
     "";
 
   const base = new URL(baseUrl);
+
   const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) || [];
 
   for (const anchor of anchors) {
-    const href = anchor.match(/\bhref=["']([^"']+)["']/i)?.[1] || "";
+    const openingTag = anchor.match(/<a\b[^>]*>/i)?.[0] || "";
+
+    const href =
+      getAttribute(openingTag, "href") ||
+      getAttribute(openingTag, "data-href") ||
+      getAttribute(openingTag, "data-url");
+
     const title = cleanText(anchor);
 
     if (!href || title.length < 3) continue;
 
-    let target: URL;
+    const resolved = resolveSameHost(href, baseUrl);
 
-    try {
-      target = new URL(href, base);
-    } catch {
+    if (!resolved) continue;
+
+    if (/login|logout|register|share|facebook|twitter|instagram/i.test(resolved)) {
       continue;
     }
 
-    if (!["http:", "https:"].includes(target.protocol)) continue;
-    if (target.hostname !== base.hostname) continue;
-
-    if (/login|logout|register|share|facebook|twitter|instagram/i.test(target.href)) {
-      continue;
-    }
+    const downloadAttribute = getAttribute(openingTag, "download");
+    const typeAttribute = getAttribute(openingTag, "type");
 
     const isFile =
-      /\.(pdf|doc|docx|ppt|pptx|xls|xlsx|odt|zip)(?:$|\?)/i.test(target.href);
+      isDocumentUrl(resolved) ||
+      Boolean(downloadAttribute) ||
+      isDocumentType(typeAttribute);
 
     results.push({
       title,
-      link: target.href,
+      link: resolved,
       description: cleanText(pageDescription),
       published: "",
-      fileUrl: isFile ? target.href : null,
+      fileUrl: isFile ? resolved : null,
     });
 
     if (results.length >= MAX_ITEMS_PER_SOURCE) break;
@@ -372,8 +461,9 @@ async function fetchSource(url: string) {
 
   const response = await fetch(parsed.href, {
     headers: {
-      "User-Agent": "EduDz-Scout/1.2",
-      Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, text/html",
+      "User-Agent": "EduDz-Scout/1.3",
+      Accept:
+        "application/rss+xml, application/atom+xml, application/xml, text/xml, text/html",
     },
     signal: AbortSignal.timeout(TIMEOUT),
     cache: "no-store",
@@ -526,26 +616,19 @@ export async function POST(request: NextRequest) {
         const items: ResourceItem[] =
           /xml|rss|atom/i.test(contentType) ||
           /<(rss|feed|rdf:RDF)\b/i.test(content)
-            ? parseFeed(content)
+            ? parseFeed(content, source.url)
             : parseHtml(content, source.url);
 
         let sourceFound = 0;
 
         for (const item of items) {
-          let resourceUrl: URL;
+          const resourceUrl = resolveSameHost(item.link, source.url);
 
-          try {
-            resourceUrl = new URL(item.link, source.url);
-          } catch {
-            continue;
-          }
+          if (!resourceUrl) continue;
 
-          if (
-            resourceUrl.protocol !== "https:" ||
-            resourceUrl.hostname !== new URL(source.url).hostname
-          ) {
-            continue;
-          }
+          const fileUrl = item.fileUrl
+            ? resolveSameHost(item.fileUrl, source.url)
+            : null;
 
           const classification = classify(
             item.title,
@@ -557,9 +640,9 @@ export async function POST(request: NextRequest) {
             .upsert(
               {
                 title: item.title,
-                source_url: resourceUrl.href,
+                source_url: resourceUrl,
                 description: item.description,
-                file_url: item.fileUrl,
+                file_url: fileUrl,
                 platform: source.platform || "website",
                 ...classification,
                 published_at: validDate(item.published),
