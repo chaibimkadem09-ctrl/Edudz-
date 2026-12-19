@@ -58,34 +58,6 @@ function validUrl(value: string) {
   }
 }
 
-function classifyResource(resource: any): "approved" | "rejected" {
-  const title = String(resource.title || "").trim();
-  const description = String(resource.description || "").trim();
-  const sourceUrl = String(resource.source_url || "").trim();
-
-  if (
-    title.length < 4 ||
-    !validUrl(sourceUrl)
-  ) {
-    return "rejected";
-  }
-
-  const text = `${title} ${description}`.toLowerCase();
-
-  const terms = [
-    "درس", "تمرين", "تمارين", "اختبار", "فرض",
-    "موضوع", "تصحيح", "رياضيات", "فيزياء",
-    "علوم", "تعليم", "مذكرة", "منهاج",
-    "بيداغوجيا", "تربية",
-    "education", "lesson", "exercise", "exam",
-    "school", "curriculum", "mathematics"
-  ];
-
-  return terms.some(term => text.includes(term))
-    ? "approved"
-    : "rejected";
-}
-
 async function publishResource(client: any, item: any) {
   const sourceUrl = String(item.source_url || "").trim();
 
@@ -134,7 +106,7 @@ async function publishResource(client: any, item: any) {
   return true;
 }
 
-// جلب الموارد ومعالجة الموارد المعلقة آلياً
+// جلب الموارد فقط دون تصنيف أو نشر تلقائي
 export async function GET(request: NextRequest) {
   try {
     const { client, error } = await getAdmin(request);
@@ -144,44 +116,6 @@ export async function GET(request: NextRequest) {
         { success: false, message: error },
         { status: 401 }
       );
-    }
-
-    const { data: pending, error: pendingError } = await client
-      .from("discovered_resources")
-      .select("*")
-      .eq("review_status", "pending")
-      .limit(50);
-
-    if (pendingError) throw pendingError;
-
-    let approved = 0;
-    let rejected = 0;
-    let published = 0;
-
-    for (const item of pending || []) {
-      const status = classifyResource(item);
-
-      const { error: updateError } = await client
-        .from("discovered_resources")
-        .update({ review_status: status })
-        .eq("id", item.id);
-
-      if (updateError) throw updateError;
-
-      if (status === "approved") {
-        approved++;
-
-        // ننشر بيانات المورد ورابط مصدره الأصلي فقط.
-        // لا ننسخ الملفات الخارجية ولا نستضيفها.
-        const publishedSuccessfully = await publishResource(
-          client,
-          item
-        );
-
-        if (publishedSuccessfully) published++;
-      } else {
-        rejected++;
-      }
     }
 
     const { data, error: dbError } = await client
@@ -194,13 +128,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       resources: data || [],
-      automatic_review: {
-        approved,
-        rejected,
-        published,
-      },
     });
-
   } catch (error) {
     console.error("EduDz resources GET error:", error);
 
@@ -271,26 +199,27 @@ export async function PATCH(request: NextRequest) {
       success: true,
       resource: data,
       published,
-      message: status === "approved"
-        ? published
-          ? "تم قبول المورد ونشر رابط مصدره في المكتبة"
-          : "تم قبول المورد لكن تعذر نشره"
-        : status === "rejected"
-          ? "تم رفض المورد"
-          : "أعيد المورد إلى قائمة الانتظار",
+      message:
+        status === "approved"
+          ? published
+            ? "تم قبول المورد ونشر رابط مصدره في المكتبة"
+            : "تم قبول المورد لكن تعذر نشره"
+          : status === "rejected"
+            ? "تم رفض المورد"
+            : "أعيد المورد إلى قائمة الانتظار",
     });
-
   } catch (error) {
     console.error("EduDz resources PATCH error:", error);
 
     return NextResponse.json(
       {
         success: false,
-        message: error instanceof Error
-          ? error.message
-          : "حدث خطأ أثناء التحديث",
+        message:
+          error instanceof Error
+            ? error.message
+            : "حدث خطأ أثناء التحديث",
       },
       { status: 500 }
     );
   }
-    }
+}
