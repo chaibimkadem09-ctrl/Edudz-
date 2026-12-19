@@ -32,6 +32,14 @@ type ScoutResult = {
   errors: string[];
 };
 
+type AIReviewResult = {
+  reviewed: number;
+  approved: number;
+  rejected: number;
+  pending: number;
+  errors: number;
+};
+
 export default function ScoutPage() {
   const [resources, setResources] = useState<Resource[]>([]);
   const [sources, setSources] = useState<any[]>([]);
@@ -46,19 +54,29 @@ export default function ScoutPage() {
   const [geminiMessage, setGeminiMessage] = useState("");
   const [geminiSuccess, setGeminiSuccess] = useState(false);
 
+  const [aiReviewing, setAiReviewing] = useState(false);
+  const [aiReviewMessage, setAiReviewMessage] = useState("");
+  const [aiReviewError, setAiReviewError] = useState("");
+  const [aiReviewResult, setAiReviewResult] =
+    useState<AIReviewResult | null>(null);
+  const [aiDetails, setAiDetails] = useState<any[]>([]);
+
+  async function getToken() {
+    const { data, error } = await supabase.auth.getSession();
+
+    if (error || !data.session) {
+      throw new Error("انتهت جلسة الدخول. يرجى تسجيل الدخول مجدداً.");
+    }
+
+    return data.session.access_token;
+  }
+
   async function loadData() {
     setLoading(true);
     setError("");
 
     try {
-      const { data: sessionData, error: sessionError } =
-        await supabase.auth.getSession();
-
-      if (sessionError || !sessionData.session) {
-        throw new Error("انتهت جلسة الدخول. يرجى تسجيل الدخول مجدداً.");
-      }
-
-      const token = sessionData.session.access_token;
+      const token = await getToken();
 
       const responses = await Promise.all([
         fetch("/api/scout/resources", {
@@ -79,14 +97,9 @@ export default function ScoutPage() {
 
       try {
         resourceResult = JSON.parse(resourceText);
-      } catch {
-        throw new Error("استجابة الموارد من الخادم غير صالحة.");
-      }
-
-      try {
         sourceResult = JSON.parse(sourceText);
       } catch {
-        throw new Error("استجابة المصادر من الخادم غير صالحة.");
+        throw new Error("استجابة الخادم غير صالحة.");
       }
 
       if (!responses[0].ok || !resourceResult.success) {
@@ -116,14 +129,7 @@ export default function ScoutPage() {
     setScoutResult(null);
 
     try {
-      const { data, error: sessionError } =
-        await supabase.auth.getSession();
-
-      if (sessionError || !data.session) {
-        throw new Error("يرجى تسجيل الدخول مجدداً.");
-      }
-
-      const token = data.session.access_token;
+      const token = await getToken();
 
       const response = await fetch("/api/scout/run", {
         method: "POST",
@@ -135,17 +141,9 @@ export default function ScoutPage() {
         cache: "no-store",
       });
 
-      const text = await response.text();
+      const result = await response.json();
 
-      let result: any;
-
-      try {
-        result = JSON.parse(text);
-      } catch {
-        throw new Error("استجابة محرك البحث غير صالحة.");
-      }
-
-      if (!response.ok) {
+      if (!response.ok || !result.success) {
         throw new Error(result.message || "تعذر تشغيل محرك البحث.");
       }
 
@@ -177,17 +175,12 @@ export default function ScoutPage() {
     setGeminiSuccess(false);
 
     try {
-      const { data, error: sessionError } =
-        await supabase.auth.getSession();
-
-      if (sessionError || !data.session) {
-        throw new Error("يرجى تسجيل الدخول مجدداً.");
-      }
+      const token = await getToken();
 
       const response = await fetch("/api/scout/gemini-test", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${data.session.access_token}`,
+          Authorization: `Bearer ${token}`,
         },
         cache: "no-store",
       });
@@ -210,6 +203,46 @@ export default function ScoutPage() {
     }
   }
 
+  async function runAIReview() {
+    if (aiReviewing) return;
+
+    setAiReviewing(true);
+    setAiReviewMessage("");
+    setAiReviewError("");
+    setAiReviewResult(null);
+    setAiDetails([]);
+
+    try {
+      const token = await getToken();
+
+      const response = await fetch("/api/scout/ai-review", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({}),
+        cache: "no-store",
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "تعذرت مراجعة الموارد.");
+      }
+
+      setAiReviewResult(result.results);
+      setAiDetails(result.details || []);
+      setAiReviewMessage(result.message || "اكتملت المراجعة الذكية.");
+
+      await loadData();
+    } catch (err: any) {
+      setAiReviewError(err.message || "حدث خطأ أثناء المراجعة الذكية.");
+    } finally {
+      setAiReviewing(false);
+    }
+  }
+
   async function reviewResource(
     id: string,
     status: "approved" | "rejected"
@@ -219,12 +252,7 @@ export default function ScoutPage() {
     setError("");
 
     try {
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-
-      if (!token) {
-        throw new Error("يرجى تسجيل الدخول مجدداً.");
-      }
+      const token = await getToken();
 
       const response = await fetch("/api/scout/resources", {
         method: "PATCH",
@@ -238,14 +266,7 @@ export default function ScoutPage() {
         }),
       });
 
-      const text = await response.text();
-      let result: any;
-
-      try {
-        result = JSON.parse(text);
-      } catch {
-        throw new Error("استجابة الخادم غير صالحة.");
-      }
+      const result = await response.json();
 
       if (!response.ok || !result.success) {
         throw new Error(result.message || "تعذر تحديث المورد.");
@@ -296,29 +317,22 @@ export default function ScoutPage() {
         </header>
 
         <section className="bg-white rounded-2xl p-5 mb-6 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-bold">
-                تشغيل محرك البحث
-              </h2>
-              <p className="text-gray-500 text-sm mt-2">
-                البحث في جميع المصادر المفعّلة واكتشاف موارد تعليمية جديدة.
-              </p>
-            </div>
+          <h2 className="text-xl font-bold">تشغيل محرك البحث</h2>
+          <p className="text-gray-500 text-sm mt-2 mb-4">
+            البحث في المصادر المفعّلة واكتشاف موارد تعليمية جديدة.
+          </p>
 
-            <button
-              onClick={runScout}
-              disabled={running || loading}
-              className="bg-[#173d32] hover:bg-[#245b49] text-white px-7 py-4 rounded-xl font-bold disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {running ? "جار البحث في المصادر..." : "▶ تشغيل البحث الآن"}
-            </button>
-          </div>
+          <button
+            onClick={runScout}
+            disabled={running || loading || aiReviewing}
+            className="bg-[#173d32] hover:bg-[#245b49] text-white px-7 py-4 rounded-xl font-bold disabled:opacity-50"
+          >
+            {running ? "جار البحث في المصادر..." : "▶ تشغيل البحث الآن"}
+          </button>
 
           {running && (
             <div className="mt-5 bg-green-50 text-green-800 p-4 rounded-xl">
               جار الاتصال بالمصادر وفحص الموارد التعليمية.
-              يرجى عدم إعادة الضغط حتى انتهاء العملية.
             </div>
           )}
 
@@ -356,7 +370,6 @@ export default function ScoutPage() {
                   <h4 className="font-bold mb-2">
                     المصادر التي واجهت أخطاء:
                   </h4>
-
                   <ul className="list-disc pr-5 space-y-2 text-sm">
                     {scoutResult.errors.map((item, index) => (
                       <li key={index}>{item}</li>
@@ -364,6 +377,100 @@ export default function ScoutPage() {
                   </ul>
                 </div>
               )}
+            </div>
+          )}
+        </section>
+
+        <section className="bg-white rounded-2xl p-5 mb-6 shadow-sm">
+          <h2 className="text-xl font-bold mb-2">
+            المراجعة الذكية بواسطة Gemini
+          </h2>
+
+          <p className="text-gray-500 text-sm mb-4">
+            تحليل الموارد المعلقة وتقييم ملاءمتها وجودتها.
+            الموارد التي لم تثبت حقوق استخدامها تبقى قيد المراجعة.
+          </p>
+
+          <button
+            onClick={runAIReview}
+            disabled={aiReviewing || running || loading || pending.length === 0}
+            className="bg-[#b78b43] hover:bg-[#987139] text-white px-6 py-4 rounded-xl font-bold disabled:opacity-50"
+          >
+            {aiReviewing
+              ? "جار تحليل الموارد..."
+              : "✦ مراجعة الموارد بالذكاء الاصطناعي"}
+          </button>
+
+          {aiReviewing && (
+            <div className="mt-4 bg-amber-50 text-amber-800 p-4 rounded-xl">
+              يقوم Gemini بتحليل الموارد المعلقة. يرجى الانتظار.
+            </div>
+          )}
+
+          {aiReviewMessage && (
+            <div className="mt-4 bg-green-100 text-green-800 p-4 rounded-xl">
+              {aiReviewMessage}
+            </div>
+          )}
+
+          {aiReviewError && (
+            <div className="mt-4 bg-red-100 text-red-800 p-4 rounded-xl">
+              {aiReviewError}
+            </div>
+          )}
+
+          {aiReviewResult && (
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-5">
+              {[
+                ["تمت مراجعتها", aiReviewResult.reviewed],
+                ["مقبولة", aiReviewResult.approved],
+                ["مرفوضة", aiReviewResult.rejected],
+                ["تحتاج مراجعة", aiReviewResult.pending],
+                ["أخطاء", aiReviewResult.errors],
+              ].map(([label, value]) => (
+                <div key={String(label)} className="bg-gray-50 rounded-xl p-3">
+                  <p className="text-xs text-gray-500">{label}</p>
+                  <strong className="text-2xl">{value}</strong>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {aiDetails.length > 0 && (
+            <div className="mt-5 space-y-3">
+              <h3 className="font-bold">تفاصيل نتائج التحليل</h3>
+
+              {aiDetails.map((item, index) => (
+                <div
+                  key={item.id || index}
+                  className="border rounded-xl p-4"
+                >
+                  <p className="font-bold">{item.title || "مورد تعليمي"}</p>
+
+                  {item.error ? (
+                    <p className="text-red-700 text-sm mt-2">
+                      {item.error}
+                    </p>
+                  ) : (
+                    <>
+                      <p className="text-sm text-gray-600 mt-2">
+                        التقييم التعليمي: {item.score}/100
+                      </p>
+                      <p className="text-sm text-gray-600 mt-1">
+                        القرار: {item.decision}
+                      </p>
+                      <p className="text-sm text-gray-600 mt-1">
+                        السبب: {item.reason}
+                      </p>
+                      {!item.rightsVerified && (
+                        <p className="text-orange-700 text-sm mt-2">
+                          حقوق الاستخدام غير مثبتة؛ المورد يحتاج مراجعة يدوية.
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              ))}
             </div>
           )}
         </section>
@@ -433,7 +540,7 @@ export default function ScoutPage() {
 
           <button
             onClick={loadData}
-            disabled={loading || running}
+            disabled={loading || running || aiReviewing}
             className="bg-[#173d32] text-white px-5 py-3 rounded-xl disabled:opacity-50"
           >
             {loading ? "جار التحميل..." : "تحديث البيانات ↻"}
@@ -453,9 +560,7 @@ export default function ScoutPage() {
         )}
 
         {loading && (
-          <p className="text-center p-8">
-            جار تحميل الموارد...
-          </p>
+          <p className="text-center p-8">جار تحميل الموارد...</p>
         )}
 
         {!loading && resources.length === 0 && !error && (
@@ -470,38 +575,23 @@ export default function ScoutPage() {
               key={item.id}
               className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5"
             >
-              <h3 className="text-xl font-bold mb-3">
-                {item.title}
-              </h3>
+              <h3 className="text-xl font-bold mb-3">{item.title}</h3>
 
               <p className="text-gray-600 leading-8 mb-4 whitespace-pre-wrap">
                 {item.description || "لا يوجد وصف لهذا المورد."}
               </p>
 
               <div className="flex flex-wrap gap-2 text-sm mb-4">
-                {item.stage && (
-                  <span className="bg-gray-100 px-3 py-2 rounded-lg">
-                    {item.stage}
-                  </span>
-                )}
-
-                {item.level && (
-                  <span className="bg-gray-100 px-3 py-2 rounded-lg">
-                    {item.level}
-                  </span>
-                )}
-
-                {item.subject && (
-                  <span className="bg-gray-100 px-3 py-2 rounded-lg">
-                    {item.subject}
-                  </span>
-                )}
-
-                {item.platform && (
-                  <span className="bg-gray-100 px-3 py-2 rounded-lg">
-                    {item.platform}
-                  </span>
-                )}
+                {[item.stage, item.level, item.subject, item.platform]
+                  .filter(Boolean)
+                  .map((value, index) => (
+                    <span
+                      key={index}
+                      className="bg-gray-100 px-3 py-2 rounded-lg"
+                    >
+                      {value}
+                    </span>
+                  ))}
               </div>
 
               <div className="flex flex-wrap gap-3 mb-4">
@@ -547,34 +637,4 @@ export default function ScoutPage() {
                 ) : (
                   <span className="text-gray-500 font-semibold">
                     {item.review_status === "approved"
-                      ? "تم قبول هذا المورد"
-                      : "تم رفض هذا المورد"}
-                  </span>
-                )}
-              </div>
-            </article>
-          ))}
-        </div>
-
-        <section className="bg-white rounded-2xl p-5 mt-8">
-          <h2 className="text-xl font-bold mb-3">
-            مصادر البحث
-          </h2>
-
-          <p className="text-gray-600">
-            عدد المصادر المسجلة: {sources.length}
-          </p>
-
-          <p className="text-gray-500 text-sm mt-2">
-            المصادر المفعّلة:{" "}
-            {sources.filter((source) => source.is_enabled).length}
-          </p>
-        </section>
-
-        <footer className="text-center text-gray-500 text-sm py-8">
-          EduDz — رفيق الأستاذ من التحضير إلى التقييم
-        </footer>
-      </div>
-    </main>
-  );
-}
+             
