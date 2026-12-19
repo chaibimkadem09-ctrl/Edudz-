@@ -8,6 +8,7 @@ const sections = [
     subtitle: "من التحضير إلى تقديم الدرس",
     description:
       "نماذج عملية تساعدك على بناء درس متكامل وفق المقاربة بالكفاءات.",
+    searchTerm: "درس",
     items: [
       "تحضير الدرس النموذجي",
       "مراحل تقديم الدرس",
@@ -22,6 +23,7 @@ const sections = [
     subtitle: "تنظيم العمل البيداغوجي",
     description:
       "مذكرات تربوية منظمة تساعدك على التخطيط الجيد للعملية التعليمية.",
+    searchTerm: "مذكرة",
     items: [
       "مذكرات يومية",
       "مذكرات أسبوعية",
@@ -36,6 +38,7 @@ const sections = [
     subtitle: "الاستعداد للمناقشة أمام اللجنة",
     description:
       "تعرف على كيفية تقديم عملك وتحليل خطوات الإنجاز بطريقة منظمة.",
+    searchTerm: "عرض حال",
     items: [
       "تقديم العمل",
       "الأهداف التعليمية",
@@ -50,6 +53,7 @@ const sections = [
     subtitle: "التقييم وفق معايير واضحة",
     description:
       "نماذج تصحيح مفصلة وشبكات تقييم تساعد على ضبط معايير التنقيط.",
+    searchTerm: "تصحيح",
     items: [
       "الحل النموذجي",
       "توزيع النقاط",
@@ -64,6 +68,7 @@ const sections = [
     subtitle: "التشخيص والمعالجة",
     description:
       "التعرف على صعوبات التعلم والأخطاء المتكررة وطرق معالجتها.",
+    searchTerm: "أخطاء",
     items: [
       "تشخيص الأخطاء",
       "مصادر التعثر",
@@ -78,6 +83,7 @@ const sections = [
     subtitle: "تنظيم الوثائق المهنية",
     description:
       "مساعدتك على تنظيم ملفك المهني ومتابعة الوثائق المطلوبة.",
+    searchTerm: "ترسيم",
     items: [
       "الوثائق المهنية",
       "التقارير والنماذج",
@@ -123,7 +129,8 @@ export default function TenurePage() {
       {/* Hero */}
       <section className="relative overflow-hidden bg-[#123e32] px-5 py-16 text-center text-white md:py-24">
 
-        <div className="pointer-events-none absolute inset-0 opacity-[0.09]"
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.09]"
           style={{
             backgroundImage:
               "repeating-linear-gradient(45deg,transparent,transparent 18px,#d8b675 19px,transparent 20px),repeating-linear-gradient(-45deg,transparent,transparent 18px,#d8b675 19px,transparent 20px)",
@@ -253,6 +260,7 @@ export default function TenurePage() {
 
               </ul>
 
+              {/* Section Details */}
               <details className="mt-6 border-t border-[#eeeae1] pt-4">
 
                 <summary className="cursor-pointer list-none rounded-xl bg-[#123e32] px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-[#205746]">
@@ -280,6 +288,14 @@ export default function TenurePage() {
                 </div>
 
               </details>
+
+              {/* Link to Resource Library */}
+              <Link
+                href={`/resources?q=${encodeURIComponent(section.searchTerm)}`}
+                className="mt-4 block rounded-xl border border-[#c9aa70] bg-[#f7f3e9] px-4 py-3 text-center text-sm font-bold text-[#174638] transition hover:bg-[#123e32] hover:text-white"
+              >
+                استعراض الموارد والمراجع ←
+              </Link>
 
             </article>
 
