@@ -638,3 +638,15 @@ export default function ScoutPage() {
                   <span className="text-gray-500 font-semibold">
                     {item.review_status === "approved"
              
+? "تم قبول المورد"
+                      : "تم رفض المورد"}
+                  </span>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </main>
+  );
+}
