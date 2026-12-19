@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const MODEL = "gemini-3.8-flash";
+const BATCH_SIZE = 2;
 
 function getClients() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -27,9 +28,7 @@ function getClients() {
 async function checkAdmin(request: NextRequest) {
   const authorization = request.headers.get("authorization");
 
-  if (!authorization?.startsWith("Bearer ")) {
-    return null;
-  }
+  if (!authorization?.startsWith("Bearer ")) return null;
 
   const { auth, db } = getClients();
 
@@ -61,20 +60,15 @@ async function reviewWithGemini(item: any, apiKey: string) {
 النوع: ${item.resource_type || ""}
 المصدر: ${item.source_url || ""}
 
-قيّم المورد من حيث:
-1. مدى ارتباطه بالتعليم.
-2. ملاءمته للمرحلة والمادة.
-3. وضوح المعلومات وجودتها.
-4. احتمال كونه مكرراً أو غير مفيد.
+قيّم مدى ارتباطه بالتعليم وملاءمته وجودة معلوماته واحتمال تكراره.
 
-مهم جداً:
-- لا تفترض صحة محتوى لم تطّلع عليه.
-- لا تدّع أنك فتحت الملف أو تحققت من محتواه.
-- لا تعتبر وجود المورد مجاناً دليلاً على السماح بإعادة نشره.
-- لا تخترع ترخيصاً أو إذناً بالنشر.
-- إذا كانت المعلومات غير كافية، اختر pending.
+تعليمات:
+- لا تفترض أنك اطلعت على الملف نفسه.
+- لا تخترع معلومات أو تراخيص.
+- لا تعتبر توفر المورد مجاناً إذناً بإعادة نشره.
+- إذا كانت المعلومات غير كافية اختر pending.
 
-أعد JSON فقط بالشكل التالي:
+أعد JSON فقط:
 {
   "decision": "approved أو rejected أو pending",
   "educational_score": 0,
@@ -98,13 +92,12 @@ async function reviewWithGemini(item: any, apiKey: string) {
           responseMimeType: "application/json",
         },
       }),
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(18000),
       cache: "no-store",
     }
   );
 
   const raw = await response.text();
-
   let result: any;
 
   try {
@@ -130,9 +123,7 @@ async function reviewWithGemini(item: any, apiKey: string) {
 
   const parsed = JSON.parse(answer);
 
-  if (
-    !["approved", "rejected", "pending"].includes(parsed.decision)
-  ) {
+  if (!["approved", "rejected", "pending"].includes(parsed.decision)) {
     throw new Error("نتيجة المراجعة غير صالحة.");
   }
 
@@ -145,6 +136,15 @@ async function reviewWithGemini(item: any, apiKey: string) {
       : 0,
     reason: String(parsed.reason || "لم يقدم النموذج سبباً."),
   };
+}
+
+function validSourceUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -164,7 +164,9 @@ export async function POST(request: NextRequest) {
       .from("discovered_resources")
       .select("*")
       .eq("review_status", "pending")
-      .limit(10);
+      .is("ai_reviewed_at", null)
+      .order("discovered_at", { ascending: true })
+      .limit(BATCH_SIZE);
 
     if (error) throw error;
 
@@ -182,7 +184,6 @@ export async function POST(request: NextRequest) {
       try {
         const review = await reviewWithGemini(item, gemini);
 
-        // لا نقبل تلقائياً مورداً لم تثبت حقوق استخدامه.
         const rightsVerified =
           item.rights_status === "verified" &&
           Boolean(item.license);
@@ -193,18 +194,21 @@ export async function POST(request: NextRequest) {
             : review.decision;
 
         if (
-          !validSourceUrl(item.source_url) &&
-          finalStatus === "approved"
+          finalStatus === "approved" &&
+          !validSourceUrl(item.source_url)
         ) {
-          results.errors++;
-          continue;
+          throw new Error("رابط المصدر غير صالح.");
         }
 
         const { error: updateError } = await db
           .from("discovered_resources")
-          .update({ review_status: finalStatus })
+          .update({
+            review_status: finalStatus,
+            ai_reviewed_at: new Date().toISOString(),
+          })
           .eq("id", item.id)
-          .eq("review_status", "pending");
+          .eq("review_status", "pending")
+          .is("ai_reviewed_at", null);
 
         if (updateError) throw updateError;
 
@@ -236,10 +240,20 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const { count, error: countError } = await db
+      .from("discovered_resources")
+      .select("*", { count: "exact", head: true })
+      .eq("review_status", "pending")
+      .is("ai_reviewed_at", null);
+
+    if (countError) throw countError;
+
     return NextResponse.json({
       success: true,
-      message: "اكتملت مراجعة الموارد بواسطة Gemini.",
+      message: "انتهت دفعة المراجعة الذكية.",
       results,
+      remaining: count || 0,
+      batchSize: BATCH_SIZE,
       details,
     });
   } catch (error) {
@@ -255,14 +269,5 @@ export async function POST(request: NextRequest) {
       },
       { status: 500 }
     );
-  }
-}
-
-function validSourceUrl(value: string) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
-  } catch {
-    return false;
   }
 }
