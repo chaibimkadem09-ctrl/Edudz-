@@ -40,15 +40,23 @@ type AIReviewResult = {
   errors: number;
 };
 
+type DiscoverySource = {
+  id: string;
+  name: string;
+  url: string;
+  is_enabled: boolean;
+};
+
 export default function ScoutPage() {
   const [resources, setResources] = useState<Resource[]>([]);
-  const [sources, setSources] = useState<any[]>([]);
+  const [sources, setSources] = useState<DiscoverySource[]>([]);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [savingId, setSavingId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [scoutResult, setScoutResult] = useState<ScoutResult | null>(null);
+  const [scoutProgress, setScoutProgress] = useState("");
 
   const [geminiTesting, setGeminiTesting] = useState(false);
   const [geminiMessage, setGeminiMessage] = useState("");
@@ -71,6 +79,18 @@ export default function ScoutPage() {
     return data.session.access_token;
   }
 
+  async function readResponse(response: Response) {
+    const text = await response.text();
+
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new Error(
+        `استجابة غير صالحة من الخادم (HTTP ${response.status}).`
+      );
+    }
+  }
+
   async function loadData() {
     setLoading(true);
     setError("");
@@ -89,18 +109,8 @@ export default function ScoutPage() {
         }),
       ]);
 
-      const resourceText = await responses[0].text();
-      const sourceText = await responses[1].text();
-
-      let resourceResult: any;
-      let sourceResult: any;
-
-      try {
-        resourceResult = JSON.parse(resourceText);
-        sourceResult = JSON.parse(sourceText);
-      } catch {
-        throw new Error("استجابة الخادم غير صالحة.");
-      }
+      const resourceResult = await readResponse(responses[0]);
+      const sourceResult = await readResponse(responses[1]);
 
       if (!responses[0].ok || !resourceResult.success) {
         throw new Error(resourceResult.message || "تعذر تحميل الموارد.");
@@ -127,43 +137,91 @@ export default function ScoutPage() {
     setMessage("");
     setError("");
     setScoutResult(null);
+    setScoutProgress("");
 
     try {
       const token = await getToken();
 
-      const response = await fetch("/api/scout/run", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({}),
-        cache: "no-store",
-      });
+      const enabledSources = sources.filter(
+        (source) => source.is_enabled === true
+      );
 
-      const result = await response.json();
+      if (enabledSources.length === 0) {
+        throw new Error("لا توجد مصادر مفعّلة للبحث.");
+      }
 
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || "تعذر تشغيل محرك البحث.");
+      let totalResources = 0;
+      let totalChecked = 0;
+      let totalSucceeded = 0;
+
+      const errors: string[] = [];
+
+      for (let index = 0; index < enabledSources.length; index++) {
+        const source = enabledSources[index];
+
+        setScoutProgress(
+          `جار فحص المصدر ${index + 1} من ${enabledSources.length}: ${
+            source.name || source.url
+          }`
+        );
+
+        try {
+          const response = await fetch("/api/scout/run", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              source_id: source.id,
+            }),
+            cache: "no-store",
+          });
+
+          const result = await readResponse(response);
+
+          if (!response.ok || !result.success) {
+            throw new Error(
+              result.message ||
+                `فشل فحص المصدر (HTTP ${response.status})`
+            );
+          }
+
+          totalResources += Number(result.resources_found || 0);
+          totalChecked += Number(result.sources_checked || 0);
+          totalSucceeded += Number(result.sources_succeeded || 0);
+
+          if (Array.isArray(result.errors)) {
+            errors.push(...result.errors);
+          }
+        } catch (sourceError: any) {
+          errors.push(
+            `${source.name || source.url}: ${
+              sourceError.message || "تعذر فحص المصدر"
+            }`
+          );
+        }
       }
 
       const details: ScoutResult = {
-        success: Boolean(result.success),
-        message: result.message || "انتهت عملية البحث.",
-        resources_found: result.resources_found || 0,
-        sources_checked: result.sources_checked || 0,
-        sources_succeeded: result.sources_succeeded || 0,
-        errors: Array.isArray(result.errors) ? result.errors : [],
+        success: true,
+        message: "انتهت عملية البحث في المصادر المفعّلة.",
+        resources_found: totalResources,
+        sources_checked: totalChecked,
+        sources_succeeded: totalSucceeded,
+        errors,
       };
 
       setScoutResult(details);
       setMessage(details.message);
+      setScoutProgress("");
 
       await loadData();
     } catch (err: any) {
       setError(err.message || "حدث خطأ أثناء تشغيل محرك البحث.");
     } finally {
       setRunning(false);
+      setScoutProgress("");
     }
   }
 
@@ -185,7 +243,7 @@ export default function ScoutPage() {
         cache: "no-store",
       });
 
-      const result = await response.json();
+      const result = await readResponse(response);
 
       if (!response.ok || !result.success) {
         throw new Error(result.message || "فشل اختبار Gemini.");
@@ -225,7 +283,7 @@ export default function ScoutPage() {
         cache: "no-store",
       });
 
-      const result = await response.json();
+      const result = await readResponse(response);
 
       if (!response.ok || !result.success) {
         throw new Error(result.message || "تعذرت مراجعة الموارد.");
@@ -266,7 +324,7 @@ export default function ScoutPage() {
         }),
       });
 
-      const result = await response.json();
+      const result = await readResponse(response);
 
       if (!response.ok || !result.success) {
         throw new Error(result.message || "تعذر تحديث المورد.");
@@ -318,6 +376,7 @@ export default function ScoutPage() {
 
         <section className="bg-white rounded-2xl p-5 mb-6 shadow-sm">
           <h2 className="text-xl font-bold">تشغيل محرك البحث</h2>
+
           <p className="text-gray-500 text-sm mt-2 mb-4">
             البحث في المصادر المفعّلة واكتشاف موارد تعليمية جديدة.
           </p>
@@ -332,7 +391,10 @@ export default function ScoutPage() {
 
           {running && (
             <div className="mt-5 bg-green-50 text-green-800 p-4 rounded-xl">
-              جار الاتصال بالمصادر وفحص الموارد التعليمية.
+              <p>جار الاتصال بالمصادر وفحص الموارد التعليمية.</p>
+              {scoutProgress && (
+                <p className="mt-2 font-semibold">{scoutProgress}</p>
+              )}
             </div>
           )}
 
@@ -370,6 +432,7 @@ export default function ScoutPage() {
                   <h4 className="font-bold mb-2">
                     المصادر التي واجهت أخطاء:
                   </h4>
+
                   <ul className="list-disc pr-5 space-y-2 text-sm">
                     {scoutResult.errors.map((item, index) => (
                       <li key={index}>{item}</li>
@@ -393,7 +456,9 @@ export default function ScoutPage() {
 
           <button
             onClick={runAIReview}
-            disabled={aiReviewing || running || loading || pending.length === 0}
+            disabled={
+              aiReviewing || running || loading || pending.length === 0
+            }
             className="bg-[#b78b43] hover:bg-[#987139] text-white px-6 py-4 rounded-xl font-bold disabled:opacity-50"
           >
             {aiReviewing
@@ -428,7 +493,10 @@ export default function ScoutPage() {
                 ["تحتاج مراجعة", aiReviewResult.pending],
                 ["أخطاء", aiReviewResult.errors],
               ].map(([label, value]) => (
-                <div key={String(label)} className="bg-gray-50 rounded-xl p-3">
+                <div
+                  key={String(label)}
+                  className="bg-gray-50 rounded-xl p-3"
+                >
                   <p className="text-xs text-gray-500">{label}</p>
                   <strong className="text-2xl">{value}</strong>
                 </div>
@@ -445,7 +513,9 @@ export default function ScoutPage() {
                   key={item.id || index}
                   className="border rounded-xl p-4"
                 >
-                  <p className="font-bold">{item.title || "مورد تعليمي"}</p>
+                  <p className="font-bold">
+                    {item.title || "مورد تعليمي"}
+                  </p>
 
                   {item.error ? (
                     <p className="text-red-700 text-sm mt-2">
@@ -456,12 +526,15 @@ export default function ScoutPage() {
                       <p className="text-sm text-gray-600 mt-2">
                         التقييم التعليمي: {item.score}/100
                       </p>
+
                       <p className="text-sm text-gray-600 mt-1">
                         القرار: {item.decision}
                       </p>
+
                       <p className="text-sm text-gray-600 mt-1">
                         السبب: {item.reason}
                       </p>
+
                       {!item.rightsVerified && (
                         <p className="text-orange-700 text-sm mt-2">
                           حقوق الاستخدام غير مثبتة؛ المورد يحتاج مراجعة يدوية.
@@ -489,7 +562,9 @@ export default function ScoutPage() {
             disabled={geminiTesting}
             className="bg-blue-700 hover:bg-blue-800 text-white px-6 py-3 rounded-xl font-bold disabled:opacity-50"
           >
-            {geminiTesting ? "جار اختبار الاتصال..." : "اختبار اتصال Gemini"}
+            {geminiTesting
+              ? "جار اختبار الاتصال..."
+              : "اختبار اتصال Gemini"}
           </button>
 
           {geminiMessage && (
@@ -560,7 +635,9 @@ export default function ScoutPage() {
         )}
 
         {loading && (
-          <p className="text-center p-8">جار تحميل الموارد...</p>
+          <p className="text-center p-8">
+            جار تحميل الموارد...
+          </p>
         )}
 
         {!loading && resources.length === 0 && !error && (
@@ -575,7 +652,9 @@ export default function ScoutPage() {
               key={item.id}
               className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5"
             >
-              <h3 className="text-xl font-bold mb-3">{item.title}</h3>
+              <h3 className="text-xl font-bold mb-3">
+                {item.title}
+              </h3>
 
               <p className="text-gray-600 leading-8 mb-4 whitespace-pre-wrap">
                 {item.description || "لا يوجد وصف لهذا المورد."}
@@ -594,59 +673,4 @@ export default function ScoutPage() {
                   ))}
               </div>
 
-              <div className="flex flex-wrap gap-3 mb-4">
-                <span className="bg-blue-50 text-blue-800 px-3 py-2 rounded-lg text-sm">
-                  حالة المراجعة: {item.review_status}
-                </span>
-
-                <span className="bg-orange-50 text-orange-800 px-3 py-2 rounded-lg text-sm">
-                  حقوق الاستخدام: {item.rights_status || "pending"}
-                </span>
-              </div>
-
-              {item.source_url && (
-                <a
-                  href={item.source_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-block text-blue-700 underline mb-5"
-                >
-                  معاينة المصدر الأصلي ↗
-                </a>
-              )}
-
-              <div className="flex flex-wrap gap-3 border-t pt-4">
-                {item.review_status === "pending" ? (
-                  <>
-                    <button
-                      onClick={() => reviewResource(item.id, "approved")}
-                      disabled={savingId === item.id}
-                      className="bg-green-700 text-white px-6 py-3 rounded-xl font-bold disabled:opacity-50"
-                    >
-                      {savingId === item.id ? "جار الحفظ..." : "✓ قبول المورد"}
-                    </button>
-
-                    <button
-                      onClick={() => reviewResource(item.id, "rejected")}
-                      disabled={savingId === item.id}
-                      className="bg-red-600 text-white px-6 py-3 rounded-xl font-bold disabled:opacity-50"
-                    >
-                      ✕ رفض المورد
-                    </button>
-                  </>
-                ) : (
-                  <span className="text-gray-500 font-semibold">
-                    {item.review_status === "approved"
-             
-? "تم قبول المورد"
-                      : "تم رفض المورد"}
-                  </span>
-                )}
-              </div>
-            </article>
-          ))}
-        </div>
-      </div>
-    </main>
-  );
-}
+              <div classNa
