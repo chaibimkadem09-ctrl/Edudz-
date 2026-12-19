@@ -65,15 +65,7 @@ async function publishResource(client: any, item: any) {
     return false;
   }
 
-  const { data: existing, error: findError } = await client
-    .from("resources")
-    .select("id")
-    .eq("source_url", sourceUrl)
-    .maybeSingle();
-
-  if (findError) {
-    throw findError;
-  }
+  const fileUrl = String(item.file_url || "").trim();
 
   const record = {
     title: String(item.title || "").slice(0, 500),
@@ -84,9 +76,17 @@ async function publishResource(client: any, item: any) {
     subject: item.subject || null,
     resource_type: item.resource_type || "مورد تعليمي",
     source_url: sourceUrl,
-    file_url: null,
+    file_url: validUrl(fileUrl) ? fileUrl : null,
     is_published: true,
   };
+
+  const { data: existing, error: findError } = await client
+    .from("resources")
+    .select("id")
+    .eq("source_url", sourceUrl)
+    .maybeSingle();
+
+  if (findError) throw findError;
 
   if (existing) {
     const { error } = await client
@@ -106,7 +106,6 @@ async function publishResource(client: any, item: any) {
   return true;
 }
 
-// جلب الموارد فقط دون تصنيف أو نشر تلقائي
 export async function GET(request: NextRequest) {
   try {
     const { client, error } = await getAdmin(request);
@@ -142,7 +141,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// قبول أو رفض مورد يدوياً من لوحة الإدارة
 export async function PATCH(request: NextRequest) {
   try {
     const { client, error } = await getAdmin(request);
