@@ -1,12 +1,13 @@
-"use client";
-
 import Link from "next/link";
 
 const sections = [
   {
+    number: "01",
     icon: "🎓",
     title: "الدروس النموذجية",
-    description: "نماذج دروس جاهزة ومنظمة حسب الأطوار والمواد التعليمية.",
+    subtitle: "من التحضير إلى تقديم الدرس",
+    description:
+      "نماذج عملية تساعدك على بناء درس متكامل وفق المقاربة بالكفاءات.",
     items: [
       "تحضير الدرس النموذجي",
       "مراحل تقديم الدرس",
@@ -15,9 +16,12 @@ const sections = [
     ],
   },
   {
-    icon: "📝",
+    number: "02",
+    icon: "📚",
     title: "المذكرات التربوية",
-    description: "مذكرات منظمة تساعد الأستاذ على التحضير والتقديم.",
+    subtitle: "تنظيم العمل البيداغوجي",
+    description:
+      "مذكرات تربوية منظمة تساعدك على التخطيط الجيد للعملية التعليمية.",
     items: [
       "مذكرات يومية",
       "مذكرات أسبوعية",
@@ -26,9 +30,12 @@ const sections = [
     ],
   },
   {
+    number: "03",
     icon: "📊",
     title: "عرض حال لحل واجب",
-    description: "نماذج احترافية لعرض الأعمال والواجبات أمام لجنة الترسيم.",
+    subtitle: "الاستعداد للمناقشة أمام اللجنة",
+    description:
+      "تعرف على كيفية تقديم عملك وتحليل خطوات الإنجاز بطريقة منظمة.",
     items: [
       "تقديم العمل",
       "الأهداف التعليمية",
@@ -37,9 +44,12 @@ const sections = [
     ],
   },
   {
+    number: "04",
     icon: "✅",
     title: "التصحيح وسلم التنقيط",
-    description: "تصحيحات مفصلة وفق منهجية التقييم المعتمدة.",
+    subtitle: "التقييم وفق معايير واضحة",
+    description:
+      "نماذج تصحيح مفصلة وشبكات تقييم تساعد على ضبط معايير التنقيط.",
     items: [
       "الحل النموذجي",
       "توزيع النقاط",
@@ -48,9 +58,12 @@ const sections = [
     ],
   },
   {
+    number: "05",
     icon: "⚠️",
     title: "الأخطاء الشائعة",
-    description: "التعرف على الصعوبات التي يواجهها التلاميذ وكيفية معالجتها.",
+    subtitle: "التشخيص والمعالجة",
+    description:
+      "التعرف على صعوبات التعلم والأخطاء المتكررة وطرق معالجتها.",
     items: [
       "تشخيص الأخطاء",
       "مصادر التعثر",
@@ -59,9 +72,12 @@ const sections = [
     ],
   },
   {
+    number: "06",
     icon: "📁",
     title: "ملف الترسيم",
-    description: "تنظيم الوثائق المهنية الضرورية للاستعداد للترسيم.",
+    subtitle: "تنظيم الوثائق المهنية",
+    description:
+      "مساعدتك على تنظيم ملفك المهني ومتابعة الوثائق المطلوبة.",
     items: [
       "الوثائق المهنية",
       "التقارير والنماذج",
@@ -73,258 +89,266 @@ const sections = [
 
 export default function TenurePage() {
   return (
-    <main dir="rtl" style={styles.page}>
-      <header style={styles.header}>
-        <Link href="/" style={styles.logo}>
-          EduDz
-        </Link>
+    <main dir="rtl" className="min-h-screen bg-[#f8f8f3] text-[#203b31]">
 
-        <Link href="/dashboard" style={styles.back}>
-          ← لوحة التحكم
-        </Link>
+      {/* Header */}
+      <header className="sticky top-0 z-30 border-b border-[#e8e5d9] bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
+
+          <Link href="/" className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#123e32] text-xl font-bold text-[#d8b675]">
+              E
+            </div>
+
+            <div>
+              <div className="text-2xl font-black tracking-wide text-[#123e32]">
+                EduDz
+              </div>
+              <div className="text-[10px] text-[#9a7945]">
+                رفيق الأستاذ من التحضير إلى التقييم
+              </div>
+            </div>
+          </Link>
+
+          <Link
+            href="/dashboard"
+            className="rounded-xl border border-[#d9c59d] px-4 py-2.5 text-sm font-bold text-[#174638] transition hover:bg-[#f7f1e5]"
+          >
+            لوحة التحكم ←
+          </Link>
+
+        </div>
       </header>
 
-      <section style={styles.hero}>
-        <div style={styles.heroIcon}>🎓</div>
+      {/* Hero */}
+      <section className="relative overflow-hidden bg-[#123e32] px-5 py-16 text-center text-white md:py-24">
 
-        <span style={styles.badge}>
-          فضاء الأستاذ المتربص والمتعاقد
-        </span>
+        <div className="pointer-events-none absolute inset-0 opacity-[0.09]"
+          style={{
+            backgroundImage:
+              "repeating-linear-gradient(45deg,transparent,transparent 18px,#d8b675 19px,transparent 20px),repeating-linear-gradient(-45deg,transparent,transparent 18px,#d8b675 19px,transparent 20px)",
+          }}
+        />
 
-        <h1>فضاء الترسيم</h1>
+        <div className="relative mx-auto max-w-4xl">
 
-        <p>
-          رفيقك المهني للاستعداد الجيد للترسيم،
-          من تحضير الدروس إلى تقديم الأعمال أمام اللجنة.
-        </p>
-
-        <div style={styles.heroStats}>
-          <div>
-            <strong>01</strong>
-            <span>التحضير</span>
+          <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-3xl border border-[#d8b675]/50 bg-white/10 text-5xl shadow-xl">
+            🎓
           </div>
 
-          <div>
-            <strong>02</strong>
-            <span>التطبيق</span>
-          </div>
+          <span className="inline-block rounded-full border border-[#d8b675]/50 bg-[#d8b675]/10 px-5 py-2 text-sm text-[#e8cf9f]">
+            فضاء الأستاذ المتربص والمتعاقد
+          </span>
 
-          <div>
-            <strong>03</strong>
-            <span>التقييم</span>
+          <h1 className="mt-7 text-4xl font-black leading-tight md:text-6xl">
+            فضاء الترسيم
+          </h1>
+
+          <div className="mx-auto mt-5 h-1 w-24 rounded-full bg-[#d8b675]" />
+
+          <p className="mx-auto mt-7 max-w-2xl text-base leading-9 text-white/80 md:text-lg">
+            رفيقك المهني للاستعداد الجيد للترسيم،
+            من تحضير الدروس وتنظيم الوثائق إلى تقديم الأعمال
+            ومناقشتها أمام اللجنة.
+          </p>
+
+          <div className="mt-12 grid grid-cols-3 gap-3 md:gap-8">
+
+            {[
+              ["01", "التحضير"],
+              ["02", "التطبيق"],
+              ["03", "التقييم"],
+            ].map(([number, label]) => (
+              <div
+                key={number}
+                className="rounded-2xl border border-white/15 bg-white/[0.07] p-4"
+              >
+                <div className="text-3xl font-black text-[#d8b675]">
+                  {number}
+                </div>
+                <div className="mt-2 text-sm text-white/80">
+                  {label}
+                </div>
+              </div>
+            ))}
+
           </div>
         </div>
       </section>
 
-      <section style={styles.content}>
-        <div style={styles.intro}>
-          <h2>ماذا يوفر لك هذا الفضاء؟</h2>
-          <p>
-            مجموعة من الأدوات والموارد المهنية المصممة
-            لمرافقة الأستاذ خلال مرحلة الترسيم.
+      {/* Main Content */}
+      <section className="mx-auto max-w-7xl px-5 py-16 lg:px-8">
+
+        <div className="mb-10 text-center">
+
+          <span className="text-sm font-bold text-[#a17b42]">
+            بوابتك نحو التميز المهني
+          </span>
+
+          <h2 className="mt-3 text-3xl font-black text-[#123e32] md:text-4xl">
+            اكتشف خدمات فضاء الترسيم
+          </h2>
+
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-8 text-[#718078] md:text-base">
+            ستجد هنا المحاور الأساسية التي تساعدك على تنظيم
+            عملك والاستعداد لمختلف مراحل الترسيم.
           </p>
+
         </div>
 
-        <div style={styles.grid}>
-          {sections.map((section, index) => (
-            <article key={index} style={styles.card}>
-              <div style={styles.cardIcon}>
-                {section.icon}
+        {/* Cards */}
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+
+          {sections.map((section) => (
+
+            <article
+              key={section.number}
+              className="group flex flex-col rounded-3xl border border-[#e8e3d7] bg-white p-6 shadow-[0_5px_25px_rgba(18,62,50,0.04)] transition duration-300 hover:-translate-y-1 hover:border-[#c9aa70] hover:shadow-[0_15px_35px_rgba(18,62,50,0.10)]"
+            >
+
+              <div className="flex items-center justify-between">
+
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#edf3ee] text-3xl transition group-hover:bg-[#f6efdf]">
+                  {section.icon}
+                </div>
+
+                <span className="text-3xl font-black text-[#e9e1d2]">
+                  {section.number}
+                </span>
+
               </div>
 
-              <h3>{section.title}</h3>
+              <h3 className="mt-6 text-xl font-black text-[#174638]">
+                {section.title}
+              </h3>
 
-              <p style={styles.description}>
+              <p className="mt-2 text-sm font-bold text-[#b08b50]">
+                {section.subtitle}
+              </p>
+
+              <p className="mt-4 min-h-[72px] text-sm leading-7 text-[#748078]">
                 {section.description}
               </p>
 
-              <div style={styles.items}>
-                {section.items.map((item, i) => (
-                  <div key={i} style={styles.item}>
-                    <span style={styles.check}>✓</span>
-                    {item}
-                  </div>
-                ))}
-              </div>
+              <div className="my-5 h-px bg-[#eeeae1]" />
 
-              <button
-                style={styles.button}
-                onClick={() =>
-                  alert("سيتم تفعيل هذا القسم وربطه بموارده في المرحلة القادمة.")
-                }
-              >
-                استكشاف القسم ←
-              </button>
+              <p className="mb-3 text-sm font-bold text-[#345648]">
+                يتضمن هذا المحور:
+              </p>
+
+              <ul className="space-y-3">
+
+                {section.items.map((item) => (
+                  <li
+                    key={item}
+                    className="flex items-center gap-3 text-sm text-[#64736a]"
+                  >
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#edf4ed] text-xs font-bold text-[#267454]">
+                      ✓
+                    </span>
+
+                    {item}
+                  </li>
+                ))}
+
+              </ul>
+
+              <details className="mt-6 border-t border-[#eeeae1] pt-4">
+
+                <summary className="cursor-pointer list-none rounded-xl bg-[#123e32] px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-[#205746]">
+                  استعراض محاور القسم
+                  <span className="mr-2 text-[#e3c58e]">＋</span>
+                </summary>
+
+                <div className="mt-4 rounded-xl bg-[#f7f7f1] p-4">
+
+                  <p className="text-sm leading-7 text-[#53665b]">
+                    {section.description}
+                  </p>
+
+                  <ul className="mt-3 space-y-2">
+                    {section.items.map((item) => (
+                      <li
+                        key={item}
+                        className="text-sm text-[#53665b]"
+                      >
+                        • {item}
+                      </li>
+                    ))}
+                  </ul>
+
+                </div>
+
+              </details>
+
             </article>
+
           ))}
+
         </div>
 
-        <section style={styles.tip}>
-          <div style={{ fontSize: 35 }}>💡</div>
+        {/* Advice */}
+        <section className="relative mt-14 overflow-hidden rounded-3xl border border-[#e3d5b8] bg-[#f4efe3] p-7 md:p-10">
 
-          <div>
-            <h3>نصيحة EduDz</h3>
-            <p>
-              التميز في الترسيم لا يعتمد على الوثائق فقط،
-              بل على جودة التحضير، وضوح الأهداف،
-              التحكم في المحتوى، والقدرة على تقييم التعلمات ومعالجة الصعوبات.
-            </p>
+          <div className="absolute -left-8 -top-8 text-9xl text-[#c8ad7b]/10">
+            ✦
           </div>
+
+          <div className="relative flex flex-col gap-5 md:flex-row md:items-center">
+
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#123e32] text-3xl">
+              💡
+            </div>
+
+            <div>
+              <h3 className="text-xl font-black text-[#123e32]">
+                نصيحة EduDz
+              </h3>
+
+              <p className="mt-3 text-sm leading-8 text-[#657268] md:text-base">
+                التميز في الترسيم لا يعتمد على الوثائق فقط،
+                بل على جودة التحضير، ووضوح الأهداف،
+                والتحكم في المحتوى، والقدرة على تقييم التعلمات
+                ومعالجة الصعوبات.
+              </p>
+            </div>
+
+          </div>
+
         </section>
+
+        {/* Back */}
+        <div className="mt-12 text-center">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 rounded-xl border border-[#c9aa70] px-7 py-3 font-bold text-[#174638] transition hover:bg-[#f1eadb]"
+          >
+            العودة إلى الصفحة الرئيسية
+            <span>←</span>
+          </Link>
+        </div>
+
       </section>
 
-      <footer style={styles.footer}>
-        <h2>EduDz</h2>
-        <p>رفيق الأستاذ من التحضير إلى التقييم</p>
-        <small>جميع الحقوق محفوظة © 2026</small>
+      {/* Footer */}
+      <footer className="border-t border-[#d9cdb6] bg-[#10382e] px-5 py-10 text-center text-white">
+
+        <div className="text-3xl font-black text-[#e1c38b]">
+          EduDz
+        </div>
+
+        <p className="mt-3 text-sm text-white/75">
+          رفيق الأستاذ من التحضير إلى التقييم
+        </p>
+
+        <div className="mx-auto my-5 h-px max-w-xs bg-white/15" />
+
+        <small className="text-xs text-white/50">
+          جميع الحقوق محفوظة © 2026 EduDz
+        </small>
+
       </footer>
+
     </main>
   );
 }
-
-const styles: { [key: string]: React.CSSProperties } = {
-  page: {
-    minHeight: "100vh",
-    background: "#f5f7fb",
-    color: "#20334d",
-    fontFamily: "Arial, sans-serif",
-  },
-
-  header: {
-    background: "white",
-    padding: "18px 6%",
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-
-  logo: {
-    fontSize: 30,
-    fontWeight: 800,
-    color: "#1764b0",
-    textDecoration: "none",
-  },
-
-  back: {
-    color: "#1764b0",
-    textDecoration: "none",
-    fontWeight: 700,
-  },
-
-  hero: {
-    background: "linear-gradient(125deg,#103b68,#1764b0,#3190c8)",
-    color: "white",
-    textAlign: "center",
-    padding: "55px 20px",
-  },
-
-  heroIcon: {
-    fontSize: 55,
-    marginBottom: 15,
-  },
-
-  badge: {
-    display: "inline-block",
-    padding: "9px 18px",
-    background: "#ffffff20",
-    borderRadius: 30,
-    fontSize: 13,
-  },
-
-  heroStats: {
-    display: "flex",
-    justifyContent: "center",
-    gap: 45,
-    marginTop: 35,
-    flexWrap: "wrap",
-  },
-
-  content: {
-    width: "90%",
-    maxWidth: 1150,
-    margin: "45px auto",
-  },
-
-  intro: {
-    textAlign: "center",
-    marginBottom: 35,
-    lineHeight: 1.8,
-  },
-
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(270px,1fr))",
-    gap: 22,
-  },
-
-  card: {
-    background: "white",
-    padding: 24,
-    borderRadius: 17,
-    border: "1px solid #e7edf4",
-    boxShadow: "0 5px 20px #00000008",
-  },
-
-  cardIcon: {
-    fontSize: 35,
-    marginBottom: 15,
-  },
-
-  description: {
-    color: "#718096",
-    fontSize: 14,
-    lineHeight: 1.8,
-    minHeight: 50,
-  },
-
-  items: {
-    marginTop: 18,
-    borderTop: "1px solid #edf0f5",
-    paddingTop: 12,
-  },
-
-  item: {
-    display: "flex",
-    gap: 10,
-    alignItems: "center",
-    padding: "7px 0",
-    fontSize: 14,
-    color: "#40536b",
-  },
-
-  check: {
-    color: "#15966a",
-    fontWeight: 800,
-  },
-
-  button: {
-    width: "100%",
-    padding: 13,
-    marginTop: 20,
-    background: "#1764b0",
-    color: "white",
-    border: "none",
-    borderRadius: 9,
-    fontWeight: 700,
-    cursor: "pointer",
-  },
-
-  tip: {
-    display: "flex",
-    gap: 20,
-    alignItems: "center",
-    background: "#eaf3fc",
-    padding: 25,
-    borderRadius: 15,
-    marginTop: 40,
-    lineHeight: 1.8,
-  },
-
-  footer: {
-    background: "white",
-    textAlign: "center",
-    padding: 30,
-    color: "#718096",
-    lineHeight: 1.8,
-  },
-};
