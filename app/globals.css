@@ -1,5 +1,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;500;600;700;800;900&display=swap');
 
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 :root{--green:#123e32;--green2:#1d5947;--mint:#dce9df;--cream:#f6f7f1;--gold:#c69b54;--ink:#18352d;--muted:#66766e;--line:#dce4dc}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -177,4 +181,4 @@ a{color:inherit;text-decoration:none}
 .account-cta .btn{margin-top:17px}
 .footer{padding:20px 17px;flex-wrap:wrap}
 .footer>span:nth-child(2){order:3;width:100%}
-             }
+}
