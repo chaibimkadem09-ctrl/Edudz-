@@ -22,7 +22,7 @@ const ALLOWED_HOSTS = new Set([
   "elbassair.net",
   "eddirasa.com",
   "www.eljad.com",
-  "www.eljad.com",
+  "eljad.com",
 ]);
 
 type ResourceItem = {
