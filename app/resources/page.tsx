@@ -51,6 +51,14 @@ export default function ResourcesPage() {
   const [type, setType] = useState("");
 
   useEffect(() => {
+    // استقبال كلمة البحث من رابط الصفحة
+    const params = new URLSearchParams(window.location.search);
+    const initialQuery = params.get("q");
+
+    if (initialQuery) {
+      setSearch(initialQuery);
+    }
+
     async function loadResources() {
       setLoading(true);
       setError("");
@@ -310,4 +318,4 @@ export default function ResourcesPage() {
       </footer>
     </main>
   );
-                  }
+}
