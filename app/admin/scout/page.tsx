@@ -662,3 +662,6 @@ export default function ScoutPage() {
     {message}
   </div>
 )}
+</main>
+    );
+      }
