@@ -657,5 +657,8 @@ export default function ScoutPage() {
           </button>
         </div>
 
-        {message && (
-          <div className="bg-green-100 text-g
+          {message && (
+  <div className="bg-green-100 text-green-800 p-3 rounded-xl mb-4">
+    {message}
+  </div>
+)}
