@@ -215,7 +215,6 @@ export default function ScoutPage() {
       setGeminiTesting(false);
     }
   }
-
   async function testFirecrawl() {
     if (firecrawlTesting) return;
 
@@ -366,7 +365,6 @@ export default function ScoutPage() {
       className="min-h-screen bg-[#f5f6ef] p-4 md:p-8 text-[#173d32]"
     >
       <div className="max-w-5xl mx-auto">
-
         <header className="bg-[#173d32] text-white rounded-2xl p-6 mb-6">
           <h1 className="text-3xl font-bold">EduDz Scout</h1>
           <p className="mt-2 text-white/80">
@@ -503,7 +501,12 @@ export default function ScoutPage() {
 
           <button
             onClick={runAIReview}
-            disabled={aiReviewing || running || loading || pending.length === 0}
+            disabled={
+              aiReviewing ||
+              running ||
+              loading ||
+              pending.length === 0
+            }
             className="bg-[#b78b43] hover:bg-[#987139] text-white px-6 py-4 rounded-xl font-bold disabled:opacity-50"
           >
             {aiReviewing
@@ -538,7 +541,10 @@ export default function ScoutPage() {
                 ["تحتاج مراجعة", aiReviewResult.pending],
                 ["أخطاء", aiReviewResult.errors],
               ].map(([label, value]) => (
-                <div key={String(label)} className="bg-gray-50 rounded-xl p-3">
+                <div
+                  key={String(label)}
+                  className="bg-gray-50 rounded-xl p-3"
+                >
                   <p className="text-xs text-gray-500">{label}</p>
                   <strong className="text-2xl">{value}</strong>
                 </div>
@@ -555,7 +561,9 @@ export default function ScoutPage() {
                   key={item.id || index}
                   className="border rounded-xl p-4"
                 >
-                  <p className="font-bold">{item.title || "مورد تعليمي"}</p>
+                  <p className="font-bold">
+                    {item.title || "مورد تعليمي"}
+                  </p>
 
                   {item.error ? (
                     <p className="text-red-700 text-sm mt-2">
@@ -599,7 +607,9 @@ export default function ScoutPage() {
             disabled={geminiTesting}
             className="bg-blue-700 hover:bg-blue-800 text-white px-6 py-3 rounded-xl font-bold disabled:opacity-50"
           >
-            {geminiTesting ? "جار اختبار الاتصال..." : "اختبار اتصال Gemini"}
+            {geminiTesting
+              ? "جار اختبار الاتصال..."
+              : "اختبار اتصال Gemini"}
           </button>
 
           {geminiMessage && (
@@ -657,11 +667,18 @@ export default function ScoutPage() {
           </button>
         </div>
 
-          {message && (
-  <div className="bg-green-100 text-green-800 p-3 rounded-xl mb-4">
-    {message}
-  </div>
-)}
-</main>
-    );
-      }
+        {error && (
+          <div className="bg-red-100 text-red-800 p-3 rounded-xl mb-4">
+            {error}
+          </div>
+        )}
+
+        {message && (
+          <div className="bg-green-100 text-green-800 p-3 rounded-xl mb-4">
+            {message}
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
