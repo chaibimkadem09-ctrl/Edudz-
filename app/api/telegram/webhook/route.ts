@@ -61,6 +61,7 @@ function cleanText(value: string): string {
 
 function extractUrl(text: string): string | null {
   const match = text.match(/https?:\/\/[^\s<>"']+/i);
+
   if (!match) return null;
 
   const value = match[0].replace(/[),.!؟،]+$/g, "");
@@ -70,9 +71,12 @@ function extractUrl(text: string): string | null {
 
     if (
       url.protocol !== "https:" ||
-      !["t.me", "www.t.me", "telegram.me", "www.telegram.me"].includes(
-        url.hostname
-      )
+      ![
+        "t.me",
+        "www.t.me",
+        "telegram.me",
+        "www.telegram.me",
+      ].includes(url.hostname)
     ) {
       return null;
     }
@@ -83,8 +87,14 @@ function extractUrl(text: string): string | null {
   }
 }
 
-function extractMeta(html: string, property: string): string | null {
-  const escaped = property.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function extractMeta(
+  html: string,
+  property: string
+): string | null {
+  const escaped = property.replace(
+    /[.*+?^${}()|[\]\\]/g,
+    "\\$&"
+  );
 
   const patterns = [
     new RegExp(
@@ -99,7 +109,10 @@ function extractMeta(html: string, property: string): string | null {
 
   for (const pattern of patterns) {
     const match = html.match(pattern);
-    if (match?.[1]) return cleanText(match[1]);
+
+    if (match?.[1]) {
+      return cleanText(match[1]);
+    }
   }
 
   return null;
@@ -110,20 +123,33 @@ async function getPublicTelegramContent(url: string) {
     const parsed = new URL(url);
 
     if (
-      !["t.me", "www.t.me", "telegram.me"].includes(parsed.hostname) ||
+      ![
+        "t.me",
+        "www.t.me",
+        "telegram.me",
+        "www.telegram.me",
+      ].includes(parsed.hostname) ||
       /\/c\//.test(parsed.pathname)
     ) {
-      return { title: null, description: null };
+      return {
+        title: null,
+        description: null,
+      };
     }
 
     const response = await fetch(url, {
       redirect: "error",
       signal: AbortSignal.timeout(8000),
-      headers: { "User-Agent": "Mozilla/5.0 EduDz Scout" },
+      headers: {
+        "User-Agent": "Mozilla/5.0 EduDz Scout",
+      },
     });
 
     if (!response.ok) {
-      return { title: null, description: null };
+      return {
+        title: null,
+        description: null,
+      };
     }
 
     const html = (await response.text()).slice(0, 500000);
@@ -132,13 +158,17 @@ async function getPublicTelegramContent(url: string) {
       title:
         extractMeta(html, "og:title") ||
         extractMeta(html, "twitter:title"),
+
       description:
         extractMeta(html, "og:description") ||
         extractMeta(html, "description") ||
         extractMeta(html, "twitter:description"),
     };
   } catch {
-    return { title: null, description: null };
+    return {
+      title: null,
+      description: null,
+    };
   }
 }
 
@@ -156,7 +186,9 @@ function classify(title: string, description: string) {
     stage = "الابتدائي";
   } else if (/متوسط|المتوسط|moyen/.test(text)) {
     stage = "المتوسط";
-  } else if (/ثانوي|الثانوي|بكالوريا|باك|secondaire|terminale/.test(text)) {
+  } else if (
+    /ثانوي|الثانوي|بكالوريا|باك|secondaire|terminale/.test(text)
+  ) {
     stage = "الثانوي";
   }
 
@@ -199,7 +231,11 @@ function classify(title: string, description: string) {
     }
   }
 
-  if (/اختبار|فرض|امتحان|موضوع|اختبارات|فروض|examen|devoir|composition/i.test(text)) {
+  if (
+    /اختبار|فرض|امتحان|موضوع|اختبارات|فروض|examen|devoir|composition/i.test(
+      text
+    )
+  ) {
     resourceType = "اختبار";
   } else if (/تمارين|تطبيقات|سلسلة|exercices|série/i.test(text)) {
     resourceType = "تمارين";
@@ -223,10 +259,9 @@ function classify(title: string, description: string) {
   };
 }
 
-function getMessageUrl(message: TelegramMessage): string | null {
-  const chat = message.chat;
-
-  function getMessageUrl(message: TelegramMessage): string | null {
+function getMessageUrl(
+  message: TelegramMessage
+): string | null {
   const chat = message.chat;
 
   if (chat.username && chat.type !== "private") {
@@ -239,33 +274,47 @@ function getMessageUrl(message: TelegramMessage): string | null {
     return `https://t.me/c/${chatId.slice(4)}/${message.message_id}`;
   }
 
-  // معرف داخلي فريد للملفات المرسلة مباشرة إلى البوت
   if (chat.type === "private") {
     return `telegram://private/${chatId}/${message.message_id}`;
   }
 
   return null;
-  }
+}
 
 function getAttachment(message: TelegramMessage) {
   if (message.document) {
-    return { file: message.document, type: "document" };
+    return {
+      file: message.document,
+      type: "document",
+    };
   }
 
   if (message.audio) {
-    return { file: message.audio, type: "audio" };
+    return {
+      file: message.audio,
+      type: "audio",
+    };
   }
 
   if (message.voice) {
-    return { file: message.voice, type: "voice" };
+    return {
+      file: message.voice,
+      type: "voice",
+    };
   }
 
   if (message.video) {
-    return { file: message.video, type: "video" };
+    return {
+      file: message.video,
+      type: "video",
+    };
   }
 
   if (message.animation) {
-    return { file: message.animation, type: "animation" };
+    return {
+      file: message.animation,
+      type: "animation",
+    };
   }
 
   if (message.photo?.length) {
@@ -278,9 +327,14 @@ function getAttachment(message: TelegramMessage) {
   return null;
 }
 
-function getFileName(file: TelegramFile, type: string): string {
+function getFileName(
+  file: TelegramFile,
+  type: string
+): string {
   if (file.file_name) {
-    return file.file_name.replace(/[^\p{L}\p{N}._-]/gu, "_").slice(0, 150);
+    return file.file_name
+      .replace(/[^\p{L}\p{N}._-]/gu, "_")
+      .slice(0, 150);
   }
 
   const extensions: Record<string, string> = {
@@ -300,27 +354,47 @@ async function downloadAndStoreFile(
   supabase: ReturnType<typeof createClient>,
   file: TelegramFile,
   type: string
-): Promise<{ url: string; name: string; mimeType: string } | null> {
+): Promise<{
+  url: string;
+  name: string;
+  mimeType: string;
+} | null> {
   try {
-    if (file.file_size && file.file_size > MAX_FILE_SIZE) {
+    if (
+      file.file_size &&
+      file.file_size > MAX_FILE_SIZE
+    ) {
       console.warn("EduDz Telegram: file exceeds allowed size");
       return null;
     }
 
     const infoResponse = await fetch(
-      `https://api.telegram.org/bot${botToken}/getFile?file_id=${encodeURIComponent(file.file_id)}`,
-      { signal: AbortSignal.timeout(10000) }
+      `https://api.telegram.org/bot${botToken}/getFile?file_id=${encodeURIComponent(
+        file.file_id
+      )}`,
+      {
+        signal: AbortSignal.timeout(10000),
+      }
     );
 
-    if (!infoResponse.ok) return null;
+    if (!infoResponse.ok) {
+      console.error("EduDz Telegram: getFile request failed");
+      return null;
+    }
 
     const info = await infoResponse.json();
 
-    if (!info.ok || !info.result?.file_path) return null;
+    if (!info.ok || !info.result?.file_path) {
+      console.error("EduDz Telegram: invalid file information");
+      return null;
+    }
 
     const filePath = String(info.result.file_path);
 
-    if (filePath.startsWith("/") || filePath.includes("..")) {
+    if (
+      filePath.startsWith("/") ||
+      filePath.includes("..")
+    ) {
       return null;
     }
 
@@ -331,21 +405,33 @@ async function downloadAndStoreFile(
       signal: AbortSignal.timeout(20000),
     });
 
-    if (!fileResponse.ok) return null;
+    if (!fileResponse.ok) {
+      console.error("EduDz Telegram: file download failed");
+      return null;
+    }
 
     const contentLength = Number(
       fileResponse.headers.get("content-length") || 0
     );
 
-    if (contentLength > MAX_FILE_SIZE) return null;
+    if (contentLength > MAX_FILE_SIZE) {
+      console.warn("EduDz Telegram: downloaded file too large");
+      return null;
+    }
 
-    const buffer = Buffer.from(await fileResponse.arrayBuffer());
+    const buffer = Buffer.from(
+      await fileResponse.arrayBuffer()
+    );
 
-    if (!buffer.length || buffer.length > MAX_FILE_SIZE) {
+    if (
+      !buffer.length ||
+      buffer.length > MAX_FILE_SIZE
+    ) {
       return null;
     }
 
     const fileName = getFileName(file, type);
+
     const mimeType =
       file.mime_type ||
       fileResponse.headers.get("content-type") ||
@@ -382,8 +468,11 @@ async function downloadAndStoreFile(
   } catch (error) {
     console.error(
       "EduDz Telegram file:",
-      error instanceof Error ? error.message : "Download failed"
+      error instanceof Error
+        ? error.message
+        : "Download failed"
     );
+
     return null;
   }
 }
@@ -403,9 +492,17 @@ export async function POST(request: NextRequest) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-    if (!botToken || !webhookSecret || !supabaseUrl || !serviceKey) {
+    if (
+      !botToken ||
+      !webhookSecret ||
+      !supabaseUrl ||
+      !serviceKey
+    ) {
       return NextResponse.json(
-        { success: false, message: "إعدادات الخدمة غير مكتملة" },
+        {
+          success: false,
+          message: "إعدادات الخدمة غير مكتملة",
+        },
         { status: 500 }
       );
     }
@@ -416,12 +513,16 @@ export async function POST(request: NextRequest) {
 
     if (receivedSecret !== webhookSecret) {
       return NextResponse.json(
-        { success: false, message: "طلب غير مصرح به" },
+        {
+          success: false,
+          message: "طلب غير مصرح به",
+        },
         { status: 401 }
       );
     }
 
-    const update = (await request.json()) as TelegramUpdate;
+    const update =
+      (await request.json()) as TelegramUpdate;
 
     const message =
       update.channel_post ||
@@ -429,12 +530,20 @@ export async function POST(request: NextRequest) {
       update.message;
 
     if (!message?.chat) {
-      return NextResponse.json({ success: true, ignored: true });
+      return NextResponse.json({
+        success: true,
+        ignored: true,
+      });
     }
 
-    const rawText = message.caption || message.text || "";
+    const rawText =
+      message.caption || message.text || "";
 
-    if (/^\/[a-z0-9_]+(?:@\w+)?(?:\s|$)/i.test(rawText.trim())) {
+    if (
+      /^\/[a-z0-9_]+(?:@\w+)?(?:\s|$)/i.test(
+        rawText.trim()
+      )
+    ) {
       return NextResponse.json({
         success: true,
         ignored: true,
@@ -445,39 +554,34 @@ export async function POST(request: NextRequest) {
     const text = cleanText(rawText);
     const attachment = getAttachment(message);
     const submittedUrl = extractUrl(text);
-    const sourceUrl = submittedUrl || getMessageUrl(message);
 
-    function getMessageUrl(message: TelegramMessage): string | null {
-  const chat = message.chat;
+    const sourceUrl =
+      submittedUrl || getMessageUrl(message);
 
-  if (chat.username && chat.type !== "private") {
-    return `https://t.me/${chat.username}/${message.message_id}`;
-  }
-
-  const chatId = String(chat.id);
-
-  if (chatId.startsWith("-100")) {
-    return `https://t.me/c/${chatId.slice(4)}/${message.message_id}`;
-  }
-
-  // معرف داخلي فريد للملفات المرسلة مباشرة إلى البوت
-  if (chat.type === "private") {
-    return `telegram://private/${chatId}/${message.message_id}`;
-  }
-
-  return null;
-}
+    if (!sourceUrl || (!text && !attachment)) {
+      return NextResponse.json({
+        success: true,
+        ignored: true,
+        reason: "no_resource_content",
+      });
+    }
 
     const publicContent = submittedUrl
       ? await getPublicTelegramContent(submittedUrl)
-      : { title: null, description: null };
+      : {
+          title: null,
+          description: null,
+        };
 
     const textWithoutUrls = cleanText(
       text.replace(/https?:\/\/[^\s<>"']+/gi, "")
     );
 
     const fileName = attachment
-      ? getFileName(attachment.file, attachment.type)
+      ? getFileName(
+          attachment.file,
+          attachment.type
+        )
       : null;
 
     const title =
@@ -490,22 +594,35 @@ export async function POST(request: NextRequest) {
     const description = [
       textWithoutUrls,
       publicContent.description,
-      submittedUrl ? `رابط المنشور: ${submittedUrl}` : "",
-      message.chat.title ? `القناة: ${message.chat.title}` : "",
-      message.from?.username ? `الناشر: @${message.from.username}` : "",
+      submittedUrl
+        ? `رابط المنشور: ${submittedUrl}`
+        : "",
+      message.chat.title
+        ? `القناة: ${message.chat.title}`
+        : "",
+      message.from?.username
+        ? `الناشر: @${message.from.username}`
+        : "",
     ]
       .filter(Boolean)
       .join(" | ")
       .slice(0, 3000);
 
-    const classification = classify(title, description);
+    const classification = classify(
+      title,
+      description
+    );
 
-    const supabase = createClient(supabaseUrl, serviceKey, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-      },
-    });
+    const supabase = createClient(
+      supabaseUrl,
+      serviceKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
 
     let storedFile: {
       url: string;
@@ -529,13 +646,19 @@ export async function POST(request: NextRequest) {
       file_url: storedFile?.url || null,
       platform: "telegram",
       ...classification,
-      published_at: new Date(message.date * 1000).toISOString(),
+      published_at: new Date(
+        message.date * 1000
+      ).toISOString(),
       rights_status: "pending",
       review_status: "pending",
-      external_file_id: attachment?.file.file_id || null,
-      external_file_name: storedFile?.name || fileName,
+      external_file_id:
+        attachment?.file.file_id || null,
+      external_file_name:
+        storedFile?.name || fileName,
       external_file_type:
-        storedFile?.mimeType || attachment?.type || null,
+        storedFile?.mimeType ||
+        attachment?.type ||
+        null,
     };
 
     const { error } = await supabase
@@ -546,10 +669,16 @@ export async function POST(request: NextRequest) {
       });
 
     if (error) {
-      console.error("EduDz Telegram:", error.message);
+      console.error(
+        "EduDz Telegram:",
+        error.message
+      );
 
       return NextResponse.json(
-        { success: false, message: "تعذر حفظ المورد" },
+        {
+          success: false,
+          message: "تعذر حفظ المورد",
+        },
         { status: 500 }
       );
     }
@@ -568,7 +697,9 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error(
       "EduDz Telegram Webhook:",
-      error instanceof Error ? error.message : "Unknown error"
+      error instanceof Error
+        ? error.message
+        : "Unknown error"
     );
 
     return NextResponse.json(
