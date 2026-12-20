@@ -439,13 +439,26 @@ export async function POST(request: NextRequest) {
     const submittedUrl = extractUrl(text);
     const sourceUrl = submittedUrl || getMessageUrl(message);
 
-    if (!sourceUrl || (!text && !attachment)) {
-      return NextResponse.json({
-        success: true,
-        ignored: true,
-        reason: "no_resource_content",
-      });
-    }
+    function getMessageUrl(message: TelegramMessage): string | null {
+  const chat = message.chat;
+
+  if (chat.username && chat.type !== "private") {
+    return `https://t.me/${chat.username}/${message.message_id}`;
+  }
+
+  const chatId = String(chat.id);
+
+  if (chatId.startsWith("-100")) {
+    return `https://t.me/c/${chatId.slice(4)}/${message.message_id}`;
+  }
+
+  // معرف داخلي فريد للملفات المرسلة مباشرة إلى البوت
+  if (chat.type === "private") {
+    return `telegram://private/${chatId}/${message.message_id}`;
+  }
+
+  return null;
+}
 
     const publicContent = submittedUrl
       ? await getPublicTelegramContent(submittedUrl)
