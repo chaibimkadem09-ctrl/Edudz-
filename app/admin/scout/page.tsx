@@ -40,6 +40,13 @@ type AIReviewResult = {
   errors: number;
 };
 
+type FirecrawlResult = {
+  success: boolean;
+  message: string;
+  results_found?: number;
+  status_code?: number;
+};
+
 export default function ScoutPage() {
   const [resources, setResources] = useState<Resource[]>([]);
   const [sources, setSources] = useState<any[]>([]);
@@ -53,6 +60,12 @@ export default function ScoutPage() {
   const [geminiTesting, setGeminiTesting] = useState(false);
   const [geminiMessage, setGeminiMessage] = useState("");
   const [geminiSuccess, setGeminiSuccess] = useState(false);
+
+  const [firecrawlTesting, setFirecrawlTesting] = useState(false);
+  const [firecrawlMessage, setFirecrawlMessage] = useState("");
+  const [firecrawlSuccess, setFirecrawlSuccess] = useState(false);
+  const [firecrawlResult, setFirecrawlResult] =
+    useState<FirecrawlResult | null>(null);
 
   const [aiReviewing, setAiReviewing] = useState(false);
   const [aiReviewMessage, setAiReviewMessage] = useState("");
@@ -200,6 +213,51 @@ export default function ScoutPage() {
       setGeminiMessage(err.message || "تعذر اختبار الاتصال.");
     } finally {
       setGeminiTesting(false);
+    }
+  }
+
+  async function testFirecrawl() {
+    if (firecrawlTesting) return;
+
+    setFirecrawlTesting(true);
+    setFirecrawlMessage("");
+    setFirecrawlSuccess(false);
+    setFirecrawlResult(null);
+
+    try {
+      const token = await getToken();
+
+      const response = await fetch("/api/scout/firecrawl-test", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        cache: "no-store",
+      });
+
+      const result = await response.json();
+
+      const details: FirecrawlResult = {
+        success: Boolean(result.success),
+        message: result.message || "انتهى اختبار Firecrawl.",
+        results_found: result.results_found,
+        status_code: result.status_code,
+      };
+
+      setFirecrawlResult(details);
+      setFirecrawlSuccess(details.success);
+      setFirecrawlMessage(details.message);
+
+      if (!response.ok || !result.success) {
+        setFirecrawlSuccess(false);
+      }
+    } catch (err: any) {
+      setFirecrawlSuccess(false);
+      setFirecrawlMessage(
+        err.message || "تعذر الاتصال بخدمة Firecrawl."
+      );
+    } finally {
+      setFirecrawlTesting(false);
     }
   }
 
@@ -383,6 +441,58 @@ export default function ScoutPage() {
 
         <section className="bg-white rounded-2xl p-5 mb-6 shadow-sm">
           <h2 className="text-xl font-bold mb-2">
+            اختبار اتصال Firecrawl
+          </h2>
+
+          <p className="text-gray-500 text-sm mb-4">
+            التحقق من صلاحية مفتاح الخدمة واتصال الخادم بمحرك Firecrawl.
+          </p>
+
+          <button
+            onClick={testFirecrawl}
+            disabled={firecrawlTesting}
+            className="bg-purple-700 hover:bg-purple-800 text-white px-6 py-3 rounded-xl font-bold disabled:opacity-50"
+          >
+            {firecrawlTesting
+              ? "جار اختبار الاتصال..."
+              : "اختبار اتصال Firecrawl"}
+          </button>
+
+          {firecrawlTesting && (
+            <div className="mt-4 bg-purple-50 text-purple-800 p-4 rounded-xl">
+              جار الاتصال بخدمة Firecrawl والتحقق من الاستجابة.
+            </div>
+          )}
+
+          {firecrawlMessage && (
+            <div
+              className={`mt-4 p-4 rounded-xl font-semibold ${
+                firecrawlSuccess
+                  ? "bg-green-100 text-green-800"
+                  : "bg-red-100 text-red-800"
+              }`}
+            >
+              <p>{firecrawlMessage}</p>
+
+              {firecrawlResult?.success && (
+                <p className="mt-2 text-sm">
+                  عدد النتائج المسترجعة:{" "}
+                  {firecrawlResult.results_found ?? 0}
+                </p>
+              )}
+
+              {!firecrawlSuccess &&
+                firecrawlResult?.status_code && (
+                  <p className="mt-2 text-sm">
+                    رمز الاستجابة: {firecrawlResult.status_code}
+                  </p>
+                )}
+            </div>
+          )}
+        </section>
+
+        <section className="bg-white rounded-2xl p-5 mb-6 shadow-sm">
+          <h2 className="text-xl font-bold mb-2">
             المراجعة الذكية بواسطة Gemini
           </h2>
 
@@ -548,105 +658,4 @@ export default function ScoutPage() {
         </div>
 
         {message && (
-          <div className="bg-green-100 text-green-800 p-4 rounded-xl mb-4">
-            {message}
-          </div>
-        )}
-
-        {error && (
-          <div className="bg-red-100 text-red-800 p-4 rounded-xl mb-4">
-            {error}
-          </div>
-        )}
-
-        {loading && (
-          <p className="text-center p-8">جار تحميل الموارد...</p>
-        )}
-
-        {!loading && resources.length === 0 && !error && (
-          <div className="bg-white rounded-xl p-8 text-center">
-            لا توجد موارد مكتشفة حالياً.
-          </div>
-        )}
-
-        <div className="space-y-5">
-          {resources.map((item) => (
-            <article
-              key={item.id}
-              className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5"
-            >
-              <h3 className="text-xl font-bold mb-3">{item.title}</h3>
-
-              <p className="text-gray-600 leading-8 mb-4 whitespace-pre-wrap">
-                {item.description || "لا يوجد وصف لهذا المورد."}
-              </p>
-
-              <div className="flex flex-wrap gap-2 text-sm mb-4">
-                {[item.stage, item.level, item.subject, item.platform]
-                  .filter(Boolean)
-                  .map((value, index) => (
-                    <span
-                      key={index}
-                      className="bg-gray-100 px-3 py-2 rounded-lg"
-                    >
-                      {value}
-                    </span>
-                  ))}
-              </div>
-
-              <div className="flex flex-wrap gap-3 mb-4">
-                <span className="bg-blue-50 text-blue-800 px-3 py-2 rounded-lg text-sm">
-                  حالة المراجعة: {item.review_status}
-                </span>
-
-                <span className="bg-orange-50 text-orange-800 px-3 py-2 rounded-lg text-sm">
-                  حقوق الاستخدام: {item.rights_status || "pending"}
-                </span>
-              </div>
-
-              {item.source_url && (
-                <a
-                  href={item.source_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-block text-blue-700 underline mb-5"
-                >
-                  معاينة المصدر الأصلي ↗
-                </a>
-              )}
-
-              <div className="flex flex-wrap gap-3 border-t pt-4">
-                {item.review_status === "pending" ? (
-                  <>
-                    <button
-                      onClick={() => reviewResource(item.id, "approved")}
-                      disabled={savingId === item.id}
-                      className="bg-green-700 text-white px-6 py-3 rounded-xl font-bold disabled:opacity-50"
-                    >
- {savingId === item.id ? "جار الحفظ..." : "✓ قبول المورد"}
-                    </button>
-
-                    <button
-                      onClick={() => reviewResource(item.id, "rejected")}
-                      disabled={savingId === item.id}
-                      className="bg-red-600 text-white px-6 py-3 rounded-xl font-bold disabled:opacity-50"
-                    >
-                      {savingId === item.id ? "جار الحفظ..." : "✕ رفض المورد"}
-                    </button>
-                  </>
-                ) : (
-                  <span className="text-gray-500 font-semibold">
-                    {item.review_status === "approved"
-                      ? "✓ تمت الموافقة على المورد"
-                      : "✕ تم رفض المورد"}
-                  </span>
-                )}
-              </div>
-            </article>
-          ))}
-        </div>
-      </div>
-    </main>
-  );
-}
-             
+          <div className="bg-green-100 text-g
