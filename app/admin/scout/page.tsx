@@ -623,7 +623,7 @@ export default function ScoutPage() {
                       disabled={savingId === item.id}
                       className="bg-green-700 text-white px-6 py-3 rounded-xl font-bold disabled:opacity-50"
                     >
-                      {savingId === item.id ? "جار الحفظ..." : "✓ قبول المورد"}
+ {savingId === item.id ? "جار الحفظ..." : "✓ قبول المورد"}
                     </button>
 
                     <button
@@ -631,10 +631,22 @@ export default function ScoutPage() {
                       disabled={savingId === item.id}
                       className="bg-red-600 text-white px-6 py-3 rounded-xl font-bold disabled:opacity-50"
                     >
-                      ✕ رفض المورد
+                      {savingId === item.id ? "جار الحفظ..." : "✕ رفض المورد"}
                     </button>
                   </>
                 ) : (
                   <span className="text-gray-500 font-semibold">
                     {item.review_status === "approved"
+                      ? "✓ تمت الموافقة على المورد"
+                      : "✕ تم رفض المورد"}
+                  </span>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </main>
+  );
+}
              
