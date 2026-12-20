@@ -54,6 +54,21 @@ function cleanText(value: string): string {
     .slice(0, 3000);
 }
 
+function extractUrl(text: string): string | null {
+  const match = text.match(/https?:\/\/[^\s<>"']+/i);
+  if (!match) return null;
+
+  const cleaned = match[0].replace(/[),.!؟،]+$/g, "");
+
+  try {
+    const url = new URL(cleaned);
+    if (url.protocol !== "https:") return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 function classify(title: string, description: string) {
   const text = `${title} ${description}`.toLowerCase();
 
@@ -128,56 +143,42 @@ function classify(title: string, description: string) {
   };
 }
 
-function getMessageUrl(message: TelegramMessage): string {
+function getMessageUrl(message: TelegramMessage): string | null {
   const chat = message.chat;
 
-  if (chat.username) {
+  if (chat.username && chat.type !== "private") {
     return `https://t.me/${chat.username}/${message.message_id}`;
   }
 
-  const internalId = String(chat.id).replace(/^-100/, "");
+  const chatId = String(chat.id);
 
-  if (String(chat.id).startsWith("-100")) {
-    return `https://t.me/c/${internalId}/${message.message_id}`;
+  if (chatId.startsWith("-100")) {
+    return `https://t.me/c/${chatId.replace("-100", "")}/${message.message_id}`;
   }
 
-  return `https://t.me/${chat.id}/${message.message_id}`;
+  return null;
 }
 
 function getAttachment(message: TelegramMessage) {
   if (message.document) {
-    return {
-      file: message.document,
-      type: "document",
-    };
+    return { file: message.document, type: "document" };
   }
 
   if (message.audio) {
-    return {
-      file: message.audio,
-      type: "audio",
-    };
+    return { file: message.audio, type: "audio" };
   }
 
   if (message.video) {
-    return {
-      file: message.video,
-      type: "video",
-    };
+    return { file: message.video, type: "video" };
   }
 
   if (message.animation) {
-    return {
-      file: message.animation,
-      type: "animation",
-    };
+    return { file: message.animation, type: "animation" };
   }
 
   if (message.photo?.length) {
-    const photo = message.photo[message.photo.length - 1];
-
     return {
-      file: photo,
+      file: message.photo[message.photo.length - 1],
       type: "photo",
     };
   }
@@ -185,13 +186,8 @@ function getAttachment(message: TelegramMessage) {
   return null;
 }
 
-function getFileName(
-  file: TelegramFile,
-  type: string
-): string {
-  if (file.file_name) {
-    return file.file_name;
-  }
+function getFileName(file: TelegramFile, type: string): string {
+  if (file.file_name) return file.file_name;
 
   const extensions: Record<string, string> = {
     photo: "jpg",
@@ -216,21 +212,12 @@ export async function POST(request: NextRequest) {
   try {
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
     const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
-
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-    if (
-      !botToken ||
-      !webhookSecret ||
-      !supabaseUrl ||
-      !serviceKey
-    ) {
+    if (!botToken || !webhookSecret || !supabaseUrl || !serviceKey) {
       return NextResponse.json(
-        {
-          success: false,
-          message: "إعدادات Telegram أو Supabase غير مكتملة",
-        },
+        { success: false, message: "إعدادات Telegram أو Supabase غير مكتملة" },
         { status: 500 }
       );
     }
@@ -241,70 +228,76 @@ export async function POST(request: NextRequest) {
 
     if (receivedSecret !== webhookSecret) {
       return NextResponse.json(
-        {
-          success: false,
-          message: "طلب غير مصرح به",
-        },
+        { success: false, message: "طلب غير مصرح به" },
         { status: 401 }
       );
     }
 
     const update = (await request.json()) as TelegramUpdate;
-
     const message = update.channel_post || update.message;
 
     if (!message || !message.chat) {
+      return NextResponse.json({ success: true, ignored: true });
+    }
+
+    const rawText = message.caption || message.text || "";
+
+    // تجاهل أوامر البوت مثل /start و /help
+    if (/^\/[a-z0-9_]+(?:@\w+)?(?:\s|$)/i.test(rawText.trim())) {
       return NextResponse.json({
         success: true,
         ignored: true,
+        reason: "bot_command",
       });
     }
 
     const attachment = getAttachment(message);
-
-    const text = cleanText(
-      message.caption || message.text || ""
-    );
+    const text = cleanText(rawText);
+    const submittedUrl = extractUrl(text);
 
     if (!text && !attachment) {
+      return NextResponse.json({ success: true, ignored: true });
+    }
+
+    // إذا أرسل المستخدم رابط منشور، نحفظ الرابط الأصلي
+    // ولا نحفظ رابط المحادثة الخاصة مع البوت.
+    const sourceUrl = submittedUrl || getMessageUrl(message);
+
+    if (!sourceUrl) {
       return NextResponse.json({
         success: true,
         ignored: true,
+        reason: "no_public_source_url",
       });
     }
 
+    const titleText = cleanText(
+      text.replace(/https?:\/\/[^\s<>"']+/gi, "")
+    );
+
     const title =
       attachment?.file.file_name ||
-      text.slice(0, 180) ||
-      "مرفق من Telegram";
+      titleText.slice(0, 180) ||
+      "منشور Telegram";
 
     const description = [
-      text,
-      message.chat.title
-        ? `القناة: ${message.chat.title}`
-        : "",
-      message.from?.username
-        ? `الناشر: @${message.from.username}`
-        : "",
+      titleText,
+      submittedUrl ? `رابط المنشور: ${submittedUrl}` : "",
+      message.chat.title ? `القناة: ${message.chat.title}` : "",
+      message.from?.username ? `الناشر: @${message.from.username}` : "",
     ]
       .filter(Boolean)
       .join(" | ")
       .slice(0, 3000);
 
-    const sourceUrl = getMessageUrl(message);
-
     const classification = classify(title, description);
 
-    const supabase = createClient(
-      supabaseUrl,
-      serviceKey,
-      {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false,
-        },
-      }
-    );
+    const supabase = createClient(supabaseUrl, serviceKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    });
 
     const file = attachment?.file;
 
@@ -315,9 +308,7 @@ export async function POST(request: NextRequest) {
       file_url: null,
       platform: "telegram",
       ...classification,
-      published_at: new Date(
-        message.date * 1000
-      ).toISOString(),
+      published_at: new Date(message.date * 1000).toISOString(),
       rights_status: "pending",
       review_status: "pending",
       external_file_id: file?.file_id || null,
@@ -327,32 +318,28 @@ export async function POST(request: NextRequest) {
       external_file_type: attachment?.type || null,
     };
 
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from("discovered_resources")
       .upsert(resource, {
         onConflict: "source_url",
-        ignoreDuplicates: true,
-      })
-      .select("id");
+        ignoreDuplicates: false,
+      });
 
     if (error) {
       console.error("EduDz Telegram:", error.message);
 
       return NextResponse.json(
-        {
-          success: false,
-          message: "تعذر حفظ المورد",
-        },
+        { success: false, message: "تعذر حفظ المورد" },
         { status: 500 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      saved: Boolean(data?.length),
+      saved: true,
       platform: "telegram",
+      source_url: sourceUrl,
     });
-
   } catch (error) {
     console.error(
       "EduDz Telegram Webhook:",
