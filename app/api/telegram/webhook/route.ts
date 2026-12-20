@@ -5,19 +5,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-type TelegramUser = {
-  id: number;
-  username?: string;
-  first_name?: string;
-};
-
-type TelegramChat = {
-  id: number;
-  type: string;
-  title?: string;
-  username?: string;
-};
-
 type TelegramFile = {
   file_id: string;
   file_unique_id: string;
@@ -29,8 +16,17 @@ type TelegramFile = {
 type TelegramMessage = {
   message_id: number;
   date: number;
-  chat: TelegramChat;
-  from?: TelegramUser;
+  chat: {
+    id: number;
+    type: string;
+    title?: string;
+    username?: string;
+  };
+  from?: {
+    id: number;
+    username?: string;
+    first_name?: string;
+  };
   text?: string;
   caption?: string;
   document?: TelegramFile;
@@ -44,11 +40,18 @@ type TelegramUpdate = {
   update_id: number;
   message?: TelegramMessage;
   channel_post?: TelegramMessage;
+  edited_channel_post?: TelegramMessage;
 };
 
 function cleanText(value: string): string {
   return value
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 3000);
@@ -58,42 +61,123 @@ function extractUrl(text: string): string | null {
   const match = text.match(/https?:\/\/[^\s<>"']+/i);
   if (!match) return null;
 
-  const cleaned = match[0].replace(/[),.!؟،]+$/g, "");
+  const value = match[0].replace(/[),.!؟،]+$/g, "");
 
   try {
-    const url = new URL(cleaned);
-    if (url.protocol !== "https:") return null;
+    const url = new URL(value);
+
+    if (
+      url.protocol !== "https:" ||
+      !["t.me", "www.t.me", "telegram.me", "www.telegram.me"].includes(
+        url.hostname
+      )
+    ) {
+      return null;
+    }
+
     return url.toString();
   } catch {
     return null;
   }
 }
 
+function extractMeta(html: string, property: string): string | null {
+  const escaped = property.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  const patterns = [
+    new RegExp(
+      `<meta[^>]+(?:property|name)=["']${escaped}["'][^>]+content=["']([^"']*)["']`,
+      "i"
+    ),
+    new RegExp(
+      `<meta[^>]+content=["']([^"']*)["'][^>]+(?:property|name)=["']${escaped}["']`,
+      "i"
+    ),
+  ];
+
+  for (const pattern of patterns) {
+    const match = html.match(pattern);
+    if (match?.[1]) return cleanText(match[1]);
+  }
+
+  return null;
+}
+
+async function getPublicTelegramContent(url: string): Promise<{
+  title: string | null;
+  description: string | null;
+}> {
+  try {
+    const parsed = new URL(url);
+
+    if (
+      parsed.hostname !== "t.me" &&
+      parsed.hostname !== "www.t.me" &&
+      parsed.hostname !== "telegram.me"
+    ) {
+      return { title: null, description: null };
+    }
+
+    if (/\/c\//.test(parsed.pathname)) {
+      return { title: null, description: null };
+    }
+
+    const response = await fetch(url, {
+      method: "GET",
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        "User-Agent": "Mozilla/5.0 EduDz Scout",
+      },
+    });
+
+    if (!response.ok) {
+      return { title: null, description: null };
+    }
+
+    const html = (await response.text()).slice(0, 500000);
+
+    return {
+      title:
+        extractMeta(html, "og:title") ||
+        extractMeta(html, "twitter:title"),
+      description:
+        extractMeta(html, "og:description") ||
+        extractMeta(html, "description") ||
+        extractMeta(html, "twitter:description"),
+    };
+  } catch {
+    return { title: null, description: null };
+  }
+}
+
 function classify(title: string, description: string) {
-  const text = `${title} ${description}`.toLowerCase();
+  const text = `${title} ${description}`
+    .toLowerCase()
+    .normalize("NFC");
 
   let stage: string | null = null;
   let level: string | null = null;
   let subject: string | null = null;
   let resourceType: string | null = null;
 
-  if (/تحضيري|التحضيري/.test(text)) {
+  if (/تحضيري|التحضيري|préparatoire/.test(text)) {
     stage = "التحضيري";
-  } else if (/ابتدائي|الابتدائي/.test(text)) {
+  } else if (/ابتدائي|الابتدائي|primaire/.test(text)) {
     stage = "الابتدائي";
-  } else if (/متوسط|المتوسط/.test(text)) {
+  } else if (/متوسط|المتوسط|moyen/.test(text)) {
     stage = "المتوسط";
-  } else if (/ثانوي|الثانوي|بكالوريا|باك/.test(text)) {
+  } else if (/ثانوي|الثانوي|بكالوريا|باك|secondaire|terminale/.test(text)) {
     stage = "الثانوي";
   }
 
-  const levels = [
-    ["السنة الأولى", /السنة الأولى|1as|1am|1ap/],
-    ["السنة الثانية", /السنة الثانية|2as|2am|2ap/],
-    ["السنة الثالثة", /السنة الثالثة|3as|3am|3ap/],
-    ["السنة الرابعة", /السنة الرابعة|4am|4ap/],
-    ["السنة الخامسة", /السنة الخامسة|5ap/],
-  ] as const;
+  const levels: [string, RegExp][] = [
+    ["السنة الأولى", /السنة الأولى|1\s*(?:as|am|ap)|1ère année|première année/i],
+    ["السنة الثانية", /السنة الثانية|2\s*(?:as|am|ap)|2ème année|deuxième année/i],
+    ["السنة الثالثة", /السنة الثالثة|3\s*(?:as|am|ap)|3ème année|troisième année/i],
+    ["السنة الرابعة", /السنة الرابعة|4\s*(?:am|ap)|4ème année|quatrième année/i],
+    ["السنة الخامسة", /السنة الخامسة|5\s*ap|5ème année|cinquième année/i],
+  ];
 
   for (const [name, pattern] of levels) {
     if (pattern.test(text)) {
@@ -102,19 +186,22 @@ function classify(title: string, description: string) {
     }
   }
 
-  const subjects = [
-    ["الرياضيات", /رياضيات|mathématiques|mathematics|math/],
-    ["العلوم الطبيعية", /علوم الطبيعة|علوم طبيعية|sciences naturelles/],
-    ["الفيزياء", /فيزياء|physique|physics/],
-    ["اللغة العربية", /اللغة العربية|عربية|arabe/],
-    ["اللغة الفرنسية", /اللغة الفرنسية|فرنسية|français/],
-    ["اللغة الإنجليزية", /اللغة الإنجليزية|انجليزية|anglais/],
-    ["التاريخ والجغرافيا", /تاريخ|جغرافيا|histoire|géographie/],
-    ["الفلسفة", /فلسفة|philosophie/],
-    ["العلوم الإسلامية", /علوم إسلامية|التربية الإسلامية/],
-    ["الإعلام الآلي", /إعلام آلي|informatique/],
-    ["التسيير والاقتصاد", /تسيير|اقتصاد|gestion|économie/],
-  ] as const;
+  const subjects: [string, RegExp][] = [
+    ["الرياضيات", /رياضيات|mathématiques|mathematics|\bmath\b/i],
+    ["العلوم الطبيعية", /علوم الطبيعة|علوم طبيعية|sciences naturelles|svt/i],
+    ["الفيزياء", /فيزياء|physique|physics/i],
+    ["اللغة العربية", /اللغة العربية|عربية|arabe/i],
+    ["اللغة الفرنسية", /اللغة الفرنسية|فرنسية|français/i],
+    ["اللغة الإنجليزية", /اللغة الإنجليزية|انجليزية|anglais/i],
+    ["التاريخ والجغرافيا", /تاريخ|جغرافيا|histoire|géographie/i],
+    ["الفلسفة", /فلسفة|philosophie/i],
+    ["العلوم الإسلامية", /علوم إسلامية|التربية الإسلامية|sciences islamiques/i],
+    ["الإعلام الآلي", /إعلام آلي|informatique/i],
+    ["التسيير والاقتصاد", /تسيير|اقتصاد|gestion|économie/i],
+    ["التربية المدنية", /تربية مدنية|éducation civique/i],
+    ["التربية الفنية", /تربية فنية|éducation artistique/i],
+    ["التربية البدنية", /تربية بدنية|éducation physique/i],
+  ];
 
   for (const [name, pattern] of subjects) {
     if (pattern.test(text)) {
@@ -123,16 +210,20 @@ function classify(title: string, description: string) {
     }
   }
 
-  if (/اختبار|فرض|امتحان|موضوع/.test(text)) {
+  if (/اختبار|فرض|امتحان|موضوع|اختبارات|فروض|examen|devoir|composition/i.test(text)) {
     resourceType = "اختبار";
-  } else if (/تمارين|تطبيقات/.test(text)) {
+  } else if (/تمارين|تطبيقات|سلسلة|exercices|série/i.test(text)) {
     resourceType = "تمارين";
-  } else if (/مذكرة|تحضير درس/.test(text)) {
+  } else if (/مذكرة|تحضير درس|fiche pédagogique/i.test(text)) {
     resourceType = "مذكرة";
-  } else if (/درس|ملخص/.test(text)) {
-    resourceType = "درس";
-  } else if (/تصحيح|حل مفصل|الحل/.test(text)) {
+  } else if (/تصحيح|حل مفصل|الحل|corrigé|correction/i.test(text)) {
     resourceType = "حل";
+  } else if (/درس|ملخص|cours|résumé|leçon/i.test(text)) {
+    resourceType = "درس";
+  } else if (/كتاب|مطبوعة|كتاب مدرسي|manuel|livre/i.test(text)) {
+    resourceType = "كتاب";
+  } else if (/وثيقة|ملف|document|fichier/i.test(text)) {
+    resourceType = "ملف";
   }
 
   return {
@@ -153,7 +244,7 @@ function getMessageUrl(message: TelegramMessage): string | null {
   const chatId = String(chat.id);
 
   if (chatId.startsWith("-100")) {
-    return `https://t.me/c/${chatId.replace("-100", "")}/${message.message_id}`;
+    return `https://t.me/c/${chatId.slice(4)}/${message.message_id}`;
   }
 
   return null;
@@ -192,7 +283,7 @@ function getFileName(file: TelegramFile, type: string): string {
   const extensions: Record<string, string> = {
     photo: "jpg",
     video: "mp4",
-    audio: "audio",
+    audio: "mp3",
     animation: "gif",
     document: "file",
   };
@@ -217,7 +308,7 @@ export async function POST(request: NextRequest) {
 
     if (!botToken || !webhookSecret || !supabaseUrl || !serviceKey) {
       return NextResponse.json(
-        { success: false, message: "إعدادات Telegram أو Supabase غير مكتملة" },
+        { success: false, message: "إعدادات الخدمة غير مكتملة" },
         { status: 500 }
       );
     }
@@ -234,15 +325,18 @@ export async function POST(request: NextRequest) {
     }
 
     const update = (await request.json()) as TelegramUpdate;
-    const message = update.channel_post || update.message;
 
-    if (!message || !message.chat) {
+    const message =
+      update.channel_post ||
+      update.edited_channel_post ||
+      update.message;
+
+    if (!message?.chat) {
       return NextResponse.json({ success: true, ignored: true });
     }
 
     const rawText = message.caption || message.text || "";
 
-    // تجاهل أوامر البوت مثل /start و /help
     if (/^\/[a-z0-9_]+(?:@\w+)?(?:\s|$)/i.test(rawText.trim())) {
       return NextResponse.json({
         success: true,
@@ -251,37 +345,42 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const attachment = getAttachment(message);
     const text = cleanText(rawText);
+    const attachment = getAttachment(message);
     const submittedUrl = extractUrl(text);
+    const messageUrl = getMessageUrl(message);
+    const sourceUrl = submittedUrl || messageUrl;
 
-    if (!text && !attachment) {
-      return NextResponse.json({ success: true, ignored: true });
-    }
-
-    // إذا أرسل المستخدم رابط منشور، نحفظ الرابط الأصلي
-    // ولا نحفظ رابط المحادثة الخاصة مع البوت.
-    const sourceUrl = submittedUrl || getMessageUrl(message);
-
-    if (!sourceUrl) {
+    if (!sourceUrl || (!text && !attachment)) {
       return NextResponse.json({
         success: true,
         ignored: true,
-        reason: "no_public_source_url",
+        reason: "no_resource_content",
       });
     }
 
-    const titleText = cleanText(
+    const publicContent = submittedUrl
+      ? await getPublicTelegramContent(submittedUrl)
+      : { title: null, description: null };
+
+    const textWithoutUrls = cleanText(
       text.replace(/https?:\/\/[^\s<>"']+/gi, "")
     );
 
+    const fileName = attachment
+      ? getFileName(attachment.file, attachment.type)
+      : null;
+
     const title =
-      attachment?.file.file_name ||
-      titleText.slice(0, 180) ||
+      fileName ||
+      publicContent.title ||
+      textWithoutUrls.slice(0, 180) ||
+      message.chat.title ||
       "منشور Telegram";
 
     const description = [
-      titleText,
+      textWithoutUrls,
+      publicContent.description,
       submittedUrl ? `رابط المنشور: ${submittedUrl}` : "",
       message.chat.title ? `القناة: ${message.chat.title}` : "",
       message.from?.username ? `الناشر: @${message.from.username}` : "",
@@ -312,9 +411,7 @@ export async function POST(request: NextRequest) {
       rights_status: "pending",
       review_status: "pending",
       external_file_id: file?.file_id || null,
-      external_file_name: file
-        ? getFileName(file, attachment!.type)
-        : null,
+      external_file_name: fileName,
       external_file_type: attachment?.type || null,
     };
 
@@ -338,7 +435,12 @@ export async function POST(request: NextRequest) {
       success: true,
       saved: true,
       platform: "telegram",
-      source_url: sourceUrl,
+      classified: Boolean(
+        classification.stage ||
+        classification.level ||
+        classification.subject ||
+        classification.resource_type
+      ),
     });
   } catch (error) {
     console.error(
