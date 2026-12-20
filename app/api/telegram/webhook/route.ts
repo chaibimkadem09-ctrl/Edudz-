@@ -226,6 +226,9 @@ function classify(title: string, description: string) {
 function getMessageUrl(message: TelegramMessage): string | null {
   const chat = message.chat;
 
+  function getMessageUrl(message: TelegramMessage): string | null {
+  const chat = message.chat;
+
   if (chat.username && chat.type !== "private") {
     return `https://t.me/${chat.username}/${message.message_id}`;
   }
@@ -236,8 +239,13 @@ function getMessageUrl(message: TelegramMessage): string | null {
     return `https://t.me/c/${chatId.slice(4)}/${message.message_id}`;
   }
 
+  // معرف داخلي فريد للملفات المرسلة مباشرة إلى البوت
+  if (chat.type === "private") {
+    return `telegram://private/${chatId}/${message.message_id}`;
+  }
+
   return null;
-}
+  }
 
 function getAttachment(message: TelegramMessage) {
   if (message.document) {
