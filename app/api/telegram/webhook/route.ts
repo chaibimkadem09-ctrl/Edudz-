@@ -351,7 +351,7 @@ function getFileName(
 
 async function downloadAndStoreFile(
   botToken: string,
-  supabase: ReturnType<typeof createClient>,
+  supabase: any,
   file: TelegramFile,
   type: string
 ): Promise<{
@@ -613,7 +613,8 @@ export async function POST(request: NextRequest) {
       description
     );
 
-    const supabase: any (
+    // إنشاء اتصال Supabase بالطريقة الصحيحة
+    const supabase = createClient(
       supabaseUrl,
       serviceKey,
       {
