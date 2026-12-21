@@ -613,7 +613,7 @@ export async function POST(request: NextRequest) {
       description
     );
 
-    const supabase = createClient(
+    const supabase: any (
       supabaseUrl,
       serviceKey,
       {
