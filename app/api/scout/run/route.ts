@@ -617,81 +617,123 @@ export async function POST(request: NextRequest) {
           /xml|rss|atom/i.test(contentType) ||
           /<(rss|feed|rdf:RDF)\b/i.test(content)
             ? parseFeed(content, source.url)
-            : parseHtml(content, source.url);
+ : parseHtml(content, source.url);
+      let totalFound = 0;
+    let successfulSources = 0;
+    const errors: string[] = [];
 
-        let sourceFound = 0;
+    const CONCURRENCY = 3;
+    const BATCH_SIZE = 50;
 
-        for (const item of items) {
-          const resourceUrl = resolveSameHost(item.link, source.url);
+    for (let i = 0; i < sources.length; i += CONCURRENCY) {
+      const group = sources.slice(i, i + CONCURRENCY);
 
-          if (!resourceUrl) continue;
+      const results = await Promise.all(
+        group.map(async (source) => {
+          let sourceFound = 0;
+          const sourceErrors: string[] = [];
 
-          const fileUrl = item.fileUrl
-            ? resolveSameHost(item.fileUrl, source.url)
-            : null;
+          try {
+            const { content, contentType } = await fetchSource(source.url);
 
-          const classification = classify(
-            item.title,
-            item.description
-          );
+            const items: ResourceItem[] =
+              /xml|rss|atom/i.test(contentType) ||
+              /<(rss|feed|rdf:RDF)\b/i.test(content)
+                ? parseFeed(content, source.url)
+                : parseHtml(content, source.url);
 
-          const { data: saved, error: saveError } = await client
-            .from("discovered_resources")
-            .upsert(
-              {
+            const rows = items.flatMap((item) => {
+              const resourceUrl = resolveSameHost(item.link, source.url);
+              if (!resourceUrl) return [];
+
+              const fileUrl = item.fileUrl
+                ? resolveSameHost(item.fileUrl, source.url)
+                : null;
+
+              return [{
                 title: item.title,
                 source_url: resourceUrl,
                 description: item.description,
                 file_url: fileUrl,
                 platform: source.platform || "website",
-                ...classification,
+                ...classify(item.title, item.description),
                 published_at: validDate(item.published),
                 rights_status: "pending",
                 review_status: "pending",
-              },
-              {
-                onConflict: "source_url",
-                ignoreDuplicates: true,
+              }];
+            });
+
+            for (let j = 0; j < rows.length; j += BATCH_SIZE) {
+              const batch = rows.slice(j, j + BATCH_SIZE);
+
+              const { data: saved, error: saveError } = await client
+                .from("discovered_resources")
+                .upsert(batch, {
+                  onConflict: "source_url",
+                  ignoreDuplicates: true,
+                })
+                .select("id");
+
+              if (saveError) {
+                sourceErrors.push(
+                  `${source.name}: ${saveError.message}`
+                );
+              } else {
+                sourceFound += saved?.length || 0;
               }
-            )
-            .select("id");
+            }
 
-          if (saveError) {
-            errors.push(`${source.name}: ${saveError.message}`);
-          } else if (saved?.length) {
-            sourceFound++;
-            totalFound++;
+            const now = new Date().toISOString();
+
+            const { error: updateError } = await client
+              .from("discovery_sources")
+              .update({
+                last_checked_at: now,
+                last_found_at:
+                  sourceFound > 0 ? now : source.last_found_at,
+              })
+              .eq("id", source.id);
+
+            if (updateError) {
+              sourceErrors.push(
+                `${source.name}: ${updateError.message}`
+              );
+            }
+
+            return {
+              found: sourceFound,
+              success: true,
+              errors: sourceErrors,
+            };
+          } catch (err) {
+            const message =
+              err instanceof Error
+                ? err.message
+                : "خطأ غير معروف";
+
+            await client
+              .from("discovery_sources")
+              .update({
+                last_checked_at: new Date().toISOString(),
+              })
+              .eq("id", source.id);
+
+            return {
+              found: 0,
+              success: false,
+              errors: [`${source.name}: ${message}`],
+            };
           }
-        }
+        })
+      );
 
-        successfulSources++;
-
-        await client
-          .from("discovery_sources")
-          .update({
-            last_checked_at: new Date().toISOString(),
-            last_found_at:
-              sourceFound > 0
-                ? new Date().toISOString()
-                : source.last_found_at,
-          })
-          .eq("id", source.id);
-
-      } catch (err) {
-        errors.push(
-          `${source.name}: ${
-            err instanceof Error ? err.message : "خطأ غير معروف"
-          }`
-        );
-
-        await client
-          .from("discovery_sources")
-          .update({
-            last_checked_at: new Date().toISOString(),
-          })
-          .eq("id", source.id);
+      for (const result of results) {
+        totalFound += result.found;
+        if (result.success) successfulSources++;
+        errors.push(...result.errors);
       }
-    }
+    }  
+}
 
     const status =
       errors.length === 0
