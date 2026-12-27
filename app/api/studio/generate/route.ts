@@ -102,7 +102,7 @@ ${prompt}
           Authorization: `Bearer ${openaiKey}`,
         },
         body: JSON.stringify({
-          model: "gpt-6.2-astra",
+         model: "gpt-4.1",
           instructions,
           input: "أنشئ الوثيقة التربوية المطلوبة كاملة ومنظمة.",
         }),
