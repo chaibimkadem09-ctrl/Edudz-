@@ -787,3 +787,260 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+export async function POST(request: NextRequest) {
+  const { client, error } = await getAdmin(request);
+
+  if (!client) {
+    return NextResponse.json(
+      { success: false, message: error },
+      { status: 401 }
+    );
+  }
+
+  let runId: string | null = null;
+
+  try {
+    const body = await request.json().catch(() => ({}));
+
+    const sourceId =
+      typeof body.source_id === "string" ? body.source_id : null;
+
+    if (sourceId && !/^[0-9a-f-]{36}$/i.test(sourceId)) {
+      return NextResponse.json(
+        { success: false, message: "معرّف المصدر غير صالح" },
+        { status: 400 }
+      );
+    }
+
+    let query = client
+      .from("discovery_sources")
+      .select("*")
+      .eq("is_enabled", true);
+
+    if (sourceId) {
+      query = query.eq("id", sourceId);
+    }
+
+    const { data: sources, error: sourceError } = await query;
+
+    if (sourceError) {
+      throw new Error(sourceError.message);
+    }
+
+    if (!sources?.length) {
+      return NextResponse.json({
+        success: true,
+        message: "لا توجد مصادر مفعّلة للبحث",
+        resources_found: 0,
+        sources_checked: 0,
+        errors: [],
+      });
+    }
+
+    const { data: run, error: runError } = await client
+      .from("discovery_runs")
+      .insert({
+        source_id: sourceId,
+        status: "running",
+        resources_found: 0,
+        started_at: new Date().toISOString(),
+      })
+      .select("id")
+      .single();
+
+    if (runError || !run) {
+      throw new Error(runError?.message || "تعذر إنشاء سجل البحث");
+    }
+
+    runId = run.id;
+
+    let totalFound = 0;
+    let successfulSources = 0;
+
+    const errors: string[] = [];
+
+    const CONCURRENCY = 3;
+    const BATCH_SIZE = 50;
+
+    for (let i = 0; i < sources.length; i += CONCURRENCY) {
+      const group = sources.slice(i, i + CONCURRENCY);
+
+      const results = await Promise.all(
+        group.map(async (source) => {
+          let sourceFound = 0;
+          const sourceErrors: string[] = [];
+
+          try {
+            const { content, contentType } = await fetchSource(source.url);
+
+            const items: ResourceItem[] =
+              /xml|rss|atom/i.test(contentType) ||
+              /<(rss|feed|rdf:RDF)\b/i.test(content)
+                ? parseFeed(content, source.url)
+                : parseHtml(content, source.url);
+
+            const rows = items.flatMap((item) => {
+              const resourceUrl = resolveSameHost(
+                item.link,
+                source.url
+              );
+
+              if (!resourceUrl) return [];
+
+              const fileUrl = item.fileUrl
+                ? resolveSameHost(item.fileUrl, source.url)
+                : null;
+
+              return [
+                {
+                  title: item.title,
+                  source_url: resourceUrl,
+                  description: item.description,
+                  file_url: fileUrl,
+                  platform: source.platform || "website",
+                  ...classify(item.title, item.description),
+                  published_at: validDate(item.published),
+                  rights_status: "pending",
+                  review_status: "pending",
+                },
+              ];
+            });
+
+            for (let j = 0; j < rows.length; j += BATCH_SIZE) {
+              const batch = rows.slice(j, j + BATCH_SIZE);
+
+              const { data: saved, error: saveError } = await client
+                .from("discovered_resources")
+                .upsert(batch, {
+                  onConflict: "source_url",
+                  ignoreDuplicates: true,
+                })
+                .select("id");
+
+              if (saveError) {
+                sourceErrors.push(
+                  `${source.name}: ${saveError.message}`
+                );
+              } else {
+                sourceFound += saved?.length || 0;
+              }
+            }
+
+            const now = new Date().toISOString();
+
+            const { error: updateError } = await client
+              .from("discovery_sources")
+              .update({
+                last_checked_at: now,
+                last_found_at:
+                  sourceFound > 0 ? now : source.last_found_at,
+              })
+              .eq("id", source.id);
+
+            if (updateError) {
+              sourceErrors.push(
+                `${source.name}: ${updateError.message}`
+              );
+            }
+
+            return {
+              found: sourceFound,
+              success: true,
+              errors: sourceErrors,
+            };
+          } catch (err) {
+            const message =
+              err instanceof Error
+                ? err.message
+                : "خطأ غير معروف";
+
+            await client
+              .from("discovery_sources")
+              .update({
+                last_checked_at: new Date().toISOString(),
+              })
+              .eq("id", source.id);
+
+            return {
+              found: 0,
+              success: false,
+              errors: [`${source.name}: ${message}`],
+            };
+          }
+        })
+      );
+
+      for (const result of results) {
+        totalFound += result.found;
+
+        if (result.success) {
+          successfulSources++;
+        }
+
+        errors.push(...result.errors);
+      }
+    }
+
+    const status =
+      errors.length === 0
+        ? "completed"
+        : successfulSources === 0
+          ? "failed"
+          : "partial";
+
+    const { error: finishError } = await client
+      .from("discovery_runs")
+      .update({
+        status,
+        resources_found: totalFound,
+        error_message: errors.length
+          ? errors.join(" | ").slice(0, 5000)
+          : null,
+        finished_at: new Date().toISOString(),
+      })
+      .eq("id", runId);
+
+    if (finishError) {
+      throw new Error(finishError.message);
+    }
+
+    return NextResponse.json({
+      success: successfulSources > 0,
+      message:
+        status === "completed"
+          ? "اكتملت عملية البحث"
+          : status === "partial"
+            ? "اكتمل البحث جزئياً"
+            : "فشل البحث في جميع المصادر",
+      resources_found: totalFound,
+      sources_checked: sources.length,
+      sources_succeeded: successfulSources,
+      errors,
+    });
+  } catch (err) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "حدث خطأ أثناء البحث";
+
+    if (runId) {
+      await client
+        .from("discovery_runs")
+        .update({
+          status: "failed",
+          error_message: message.slice(0, 5000),
+          finished_at: new Date().toISOString(),
+        })
+        .eq("id", runId);
+    }
+
+    return NextResponse.json(
+      {
+        success: false,
+        message: "حدث خطأ أثناء عملية البحث",
+        error: message,
+      },
+      { status: 500 }
+    );
+  }
+}
