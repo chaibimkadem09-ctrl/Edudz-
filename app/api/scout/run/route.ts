@@ -509,16 +509,6 @@ async function getAdmin(request: NextRequest) {
     return { client: null, error: "إعدادات الخادم غير مكتملة" };
   }
 
-  const authClient = createClient(url, anonKey);
-  const adminClient = createClient(url, serviceKey);
-
-  const { data, error } = await authClient.auth.getUser(token);
-
-  if (error || !data.user) {
-    return { client: null, error: "جلسة الدخول غير صالحة" };
-  }
-
-  const { data: profile, error: profileError } = await adminClient
     .from("profiles")
     .select("role")
     .eq("id", data.user.id)
