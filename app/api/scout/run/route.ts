@@ -10,6 +10,8 @@ export const maxDuration = 60;
 const MAX_BYTES = 2 * 1024 * 1024;
 const TIMEOUT = 12000;
 const MAX_ITEMS_PER_SOURCE = 100;
+const CONCURRENCY = 3;
+const BATCH_SIZE = 50;
 
 const ALLOWED_HOSTS = new Set([
   "education.gov.dz",
@@ -63,19 +65,19 @@ function cleanText(value: string): string {
 
 function extractTag(block: string, tag: string): string {
   const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
   const match = block.match(
     new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, "i")
   );
-
   return match ? decode(match[1].trim()) : "";
 }
 
 function getAttribute(tag: string, name: string): string {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
   const match = tag.match(
-    new RegExp(`\\b${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i")
+    new RegExp(
+      `\\b${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
+      "i"
+    )
   );
 
   return decode(match?.[1] || match?.[2] || match?.[3] || "");
@@ -200,81 +202,75 @@ function classify(title: string, description: string) {
   };
 }
 
-/* استخراج الموارد والمرفقات من RSS و Atom */
 function parseFeed(xml: string, baseUrl: string): ResourceItem[] {
   const blocks = xml.match(/<(item|entry)\b[\s\S]*?<\/\1>/gi) || [];
 
-  return blocks.map((item) => {
-    const title = extractTag(item, "title");
+  return blocks
+    .map((item) => {
+      const title = extractTag(item, "title");
 
-    const linkTag = item.match(/<link\b[^>]*>/i);
-    const linkAttribute = linkTag?.[0]
-      ? getAttribute(linkTag[0], "href")
-      : "";
+      const linkTag = item.match(/<link\b[^>]*>/i);
+      const linkAttribute = linkTag?.[0]
+        ? getAttribute(linkTag[0], "href")
+        : "";
 
-    const linkValue =
-      extractTag(item, "link") ||
-      linkAttribute ||
-      extractTag(item, "guid");
+      const linkValue =
+        extractTag(item, "link") ||
+        linkAttribute ||
+        extractTag(item, "guid");
 
-    const link =
-      resolveSameHost(linkValue.trim(), baseUrl) || "";
+      const link = resolveSameHost(linkValue.trim(), baseUrl) || "";
 
-    const description =
-      extractTag(item, "description") ||
-      extractTag(item, "summary") ||
-      extractTag(item, "content");
+      const description =
+        extractTag(item, "description") ||
+        extractTag(item, "summary") ||
+        extractTag(item, "content");
 
-    const published =
-      extractTag(item, "pubDate") ||
-      extractTag(item, "published") ||
-      extractTag(item, "updated");
+      const published =
+        extractTag(item, "pubDate") ||
+        extractTag(item, "published") ||
+        extractTag(item, "updated");
 
-    let fileUrl: string | null = null;
+      let fileUrl: string | null = null;
 
-    const attachments =
-      item.match(/<(?:enclosure|media:content|media:thumbnail)\b[^>]*>/gi) || [];
+      const attachments =
+        item.match(/<(?:enclosure|media:content|media:thumbnail)\b[^>]*>/gi) || [];
 
-    for (const attachment of attachments) {
-      const attachmentUrl =
-        getAttribute(attachment, "url") ||
-        getAttribute(attachment, "href");
+      for (const attachment of attachments) {
+        const attachmentUrl =
+          getAttribute(attachment, "url") ||
+          getAttribute(attachment, "href");
 
-      const attachmentType =
-        getAttribute(attachment, "type");
+        const attachmentType = getAttribute(attachment, "type");
+        const resolved = resolveSameHost(attachmentUrl, baseUrl);
 
-      const resolved = resolveSameHost(attachmentUrl, baseUrl);
-
-      if (
-        resolved &&
-        (isDocumentUrl(resolved) || isDocumentType(attachmentType))
-      ) {
-        fileUrl = resolved;
-        break;
+        if (
+          resolved &&
+          (isDocumentUrl(resolved) || isDocumentType(attachmentType))
+        ) {
+          fileUrl = resolved;
+          break;
+        }
       }
-    }
 
-    return {
-      title: cleanText(title),
-      link,
-      description: cleanText(description),
-      published,
-      fileUrl,
-    };
-  })
+      return {
+        title: cleanText(title),
+        link,
+        description: cleanText(description),
+        published,
+        fileUrl,
+      };
+    })
     .filter((item) => item.title && item.link)
     .slice(0, MAX_ITEMS_PER_SOURCE);
 }
 
-/* استخراج روابط الملفات من صفحات HTML */
 function parseHtml(html: string, baseUrl: string): ResourceItem[] {
   const results: ResourceItem[] = [];
 
   const pageDescription =
     html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i)?.[1] ||
     "";
-
-  const base = new URL(baseUrl);
 
   const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) || [];
 
@@ -420,7 +416,9 @@ async function readLimited(
   response: Response,
   maxBytes: number
 ): Promise<string> {
-  if (!response.body) throw new Error("استجابة المصدر فارغة");
+  if (!response.body) {
+    throw new Error("استجابة المصدر فارغة");
+  }
 
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -509,9 +507,33 @@ async function getAdmin(request: NextRequest) {
     return { client: null, error: "إعدادات الخادم غير مكتملة" };
   }
 
+  const authClient = createClient(url, anonKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+
+  const {
+    data: { user },
+    error: authError,
+  } = await authClient.auth.getUser(token);
+
+  if (authError || !user) {
+    return { client: null, error: "جلسة الدخول غير صالحة" };
+  }
+
+  const adminClient = createClient(url, serviceKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+
+  const { data: profile, error: profileError } = await adminClient
     .from("profiles")
     .select("role")
-    .eq("id", data.user.id)
+    .eq("id", user.id)
     .maybeSingle();
 
   if (profileError || profile?.role !== "admin") {
@@ -530,19 +552,7 @@ export async function GET() {
   });
 }
 
-                file_url: fileUrl,
-                platform: source.platform || "website",
-                ...classify(item.title, item.description),
-                published_at: validDate(item.published),
-                rights_status: "pending",
-                review_status: "pending",
-              }];
-            });
-
-            for (let j = 0; j < rows.length; j += BATCH_SIZE) {
-              const batch = rows.slice(j, j + BATCH_SIZE);
-
-                    export async function POST(request: NextRequest) {
+export async function POST(request: NextRequest) {
   const { client, error } = await getAdmin(request);
 
   if (!client) {
@@ -612,9 +622,6 @@ export async function GET() {
     let totalFound = 0;
     let successfulSources = 0;
     const errors: string[] = [];
-
-    const CONCURRENCY = 3;
-    const BATCH_SIZE = 50;
 
     for (let i = 0; i < sources.length; i += CONCURRENCY) {
       const group = sources.slice(i, i + CONCURRENCY);
@@ -696,7 +703,7 @@ export async function GET() {
 
             return {
               found: sourceFound,
-              success: true,
+              success: sourceErrors.length === 0,
               errors: sourceErrors,
             };
           } catch (err) {
