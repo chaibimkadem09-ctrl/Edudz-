@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MODEL = "gemini-3.8-flash";
+const MODEL = "gemini-3.5-flash-lite";
 const BATCH_SIZE = 1;
 const REQUEST_TIMEOUT = 20000;
 const MAX_RETRIES = 1;
@@ -136,9 +136,11 @@ async function reviewWithGemini(item: any, apiKey: string) {
           attempt < MAX_RETRIES
         ) {
           lastError = message;
+
           await new Promise((resolve) =>
             setTimeout(resolve, 2500)
           );
+
           continue;
         }
 
@@ -184,8 +186,7 @@ async function reviewWithGemini(item: any, apiKey: string) {
         reason: String(
           parsed.reason || "لم يقدم النموذج سبباً."
         ),
-        modelVersion:
-          result?.modelVersion || MODEL,
+        modelVersion: result?.modelVersion || MODEL,
       };
     } catch (error) {
       const message =
@@ -206,6 +207,7 @@ async function reviewWithGemini(item: any, apiKey: string) {
         await new Promise((resolve) =>
           setTimeout(resolve, 2500)
         );
+
         continue;
       }
 
@@ -221,6 +223,7 @@ async function reviewWithGemini(item: any, apiKey: string) {
 function validSourceUrl(value: string) {
   try {
     const url = new URL(value);
+
     return (
       url.protocol === "https:" ||
       url.protocol === "http:"
