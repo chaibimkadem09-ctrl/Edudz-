@@ -87,7 +87,7 @@ export default function Home() {
           <Link href="/">الرئيسية</Link>
           <Link href="/resources">المكتبة التربوية</Link>
           <Link href="/ai">الذكاء الاصطناعي</Link>
-          <Link href="/registration">فضاء الترسيم</Link>
+          <Link href="/tenure >فضاء الترسيم</Link>
           <Link href="/dashboard">فضاء الأستاذ</Link>
         </nav>
 
@@ -393,7 +393,7 @@ export default function Home() {
           </p>
         </div>
 
-        <Link href="/registration" className="btn btn-outline">
+        <Link href="/tenure " className="btn btn-outline">
           اكتشف الفضاء <span>←</span>
         </Link>
 
