@@ -23,17 +23,17 @@ const tasks = [
 ];
 
 const suggestions = [
-  "تمارين الدوال العددية للسنة الثانية ثانوي",
-  "اختبار في النسب المئوية والتطورات",
-  "مذكرة درس المتتاليات الحسابية",
-  "حلول تمارين الرياضيات مع سلم التنقيط",
+  "تمارين في الإعراب للسنة الرابعة متوسط",
+  "اختبار اللغة الإنجليزية للسنة الخامسة ابتدائي",
+  "مقالة فلسفية حول الحرية",
+  "مذكرة التركيب الضوئي",
 ];
 
 export default function AIPage() {
   const [query, setQuery] = useState("");
   const [stage, setStage] = useState("الثانوي");
   const [level, setLevel] = useState("");
-  const [subject, setSubject] = useState("الرياضيات");
+  const [subject, setSubject] = useState("");
   const [task, setTask] = useState("بحث موارد");
   const [format, setFormat] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -88,9 +88,9 @@ export default function AIPage() {
       setResults(data.results || []);
 
       setMessage(
-        `اكتمل البحث بنجاح: ${data.total || 0} نتيجة، وحُفظ ${
-          data.saved || 0
-        } رابط جديد تلقائياً.`
+        data.total
+          ? `وجدنا ${data.total} ملفاً.`
+          : "لم نجد ملفاً مطابقاً. جرّب كلمات أقل، أو اختر «كل الصيغ»."
       );
     } catch (error) {
       setMessage(
@@ -291,7 +291,7 @@ export default function AIPage() {
               <input
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                placeholder="مثال: الرياضيات"
+                placeholder="مثال: اللغة العربية"
                 className="w-full rounded-xl border border-slate-200 p-4 outline-none focus:border-emerald-700"
               />
             </div>
@@ -423,7 +423,7 @@ export default function AIPage() {
                     rel="noopener noreferrer"
                     className="rounded-xl bg-emerald-800 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-700"
                   >
-                    زيارة المصدر الأصلي ←
+                    {/\.(pdf|docx?|tex)($|[?#])/i.test(item.url) ? "تحميل الملف" : "فتح منشور الملف"}
                   </a>
 
                   <button
