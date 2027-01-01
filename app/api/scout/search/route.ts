@@ -60,6 +60,111 @@ async function authenticate(request: NextRequest) {
   };
 }
 
+// ===== البحث في قنوات Telegram العامة =====
+function cleanHtml(value: string): string {
+  return value
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .trim();
+}
+
+function normalize(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي");
+}
+
+const FORMATS: Record<string, RegExp> = {
+  pdf: /\.pdf(?:$|[?#])/i,
+  word: /\.docx?(?:$|[?#])/i,
+  latex: /\.tex(?:$|[?#])/i,
+};
+
+async function searchChannel(channel: string, query: string, format: string) {
+  const response = await fetch(
+    `https://t.me/s/${channel}?q=${encodeURIComponent(query)}`,
+    {
+      headers: { Accept: "text/html" },
+      signal: AbortSignal.timeout(8000),
+      cache: "no-store",
+      redirect: "error",
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Telegram HTTP ${response.status}`);
+  }
+
+  const html = await response.text();
+  const words = normalize(query).split(/\s+/).filter((w) => w.length >= 3);
+
+  return html
+    .split('data-post="')
+    .slice(1)
+    .map((block) => {
+      const id = block.match(/^[^"\/]+\/(\d+)"/)?.[1];
+      const text = cleanHtml(
+        block.match(/tgme_widget_message_text[^>]*>([\s\S]*?)<\/div>/)?.[1] || ""
+      );
+      const fileName = cleanHtml(
+        block.match(/tgme_widget_message_document_title[^>]*>([\s\S]*?)<\/div>/)?.[1] || ""
+      );
+
+      const haystack = normalize(`${fileName} ${text}`);
+      const matches = words.filter((w) => haystack.includes(w)).length;
+
+      if (FORMATS[format] && !FORMATS[format].test(fileName)) {
+        return null;
+      }
+
+      if (!id || matches === 0 || matches < Math.ceil(words.length / 2)) {
+        return null;
+      }
+
+      return {
+        title: (fileName || text.split("\n")[0]).slice(0, 200),
+        url: `https://t.me/${channel}/${id}`,
+        content: [
+          `📨 من قناة Telegram @${channel} (لم تتم مراجعته)`,
+          fileName ? `📎 ${fileName}` : "",
+          text.slice(0, 1500),
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      };
+    })
+    .filter((item) => item !== null)
+    .reverse()
+    .slice(0, 5);
+}
+
+async function searchTelegram(query: string, format: string) {
+  const channels = (process.env.TELEGRAM_PUBLIC_CHANNELS || "")
+    .split(",")
+    .map((value) => value.trim().replace(/^@/, ""))
+    .filter((value) => /^[a-zA-Z0-9_]{5,64}$/.test(value))
+    .slice(0, 10);
+
+  const settled = await Promise.allSettled(
+    channels.map((channel) => searchChannel(channel, query, format))
+  );
+
+  return settled.flatMap((result) => {
+    if (result.status === "fulfilled") return result.value;
+    console.error("Telegram search error:", result.reason);
+    return [];
+  });
+}
+
 export async function POST(request: NextRequest) {
   try {
     const {
@@ -75,6 +180,9 @@ export async function POST(request: NextRequest) {
     const stage = String(body.stage || profile.stage || "").trim();
     const level = String(body.level || "").trim();
     const subject = String(body.subject || profile.subject || "").trim();
+    const format = ["pdf", "word", "latex"].includes(body.format)
+      ? String(body.format)
+      : "";
 
     if (query.length < 3) {
       return NextResponse.json(
@@ -103,9 +211,12 @@ export async function POST(request: NextRequest) {
       subject,
       "التعليم في الجزائر",
       "موارد تعليمية",
+      { pdf: "PDF", word: "Word docx", latex: "LaTeX tex" }[format],
     ]
       .filter(Boolean)
       .join(" ");
+
+    const telegramSearch = searchTelegram(query, format);
 
     let tavilyResponse: Response;
 
@@ -149,7 +260,7 @@ export async function POST(request: NextRequest) {
 
     const searchData = await tavilyResponse.json();
 
-    const results = (searchData.results || [])
+    const webResults = (searchData.results || [])
       .filter((item: any) => item.url && item.title)
       .map((item: any) => ({
         title: String(item.title).slice(0, 500),
@@ -157,6 +268,17 @@ export async function POST(request: NextRequest) {
         content: String(item.content || "").slice(0, 5000),
         score: Number(item.score || 0),
       }));
+
+    // الروابط المباشرة للصيغة المطلوبة تظهر أولاً
+    if (format) {
+      webResults.sort(
+        (a: any, b: any) =>
+          Number(FORMATS[format].test(b.url)) -
+          Number(FORMATS[format].test(a.url))
+      );
+    }
+
+    const results = [...(await telegramSearch), ...webResults];
 
     let savedCount = 0;
 
