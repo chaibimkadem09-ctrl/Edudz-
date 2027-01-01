@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 function getClients() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -88,10 +89,106 @@ const FORMATS: Record<string, RegExp> = {
   word: /\.docx?(?:$|[?#])/i,
   latex: /\.tex(?:$|[?#])/i,
 };
+const ANY_FILE = /\.(pdf|docx?|tex)(?:$|[?#])/i;
+
+const BLOCKED = [
+  "youtube.com", "youtu.be", "facebook.com", "tiktok.com", "instagram.com",
+  "twitter.com", "x.com", "pinterest.com", "reddit.com", "linkedin.com",
+];
+
+// كلمات عامة لا تحدد موضوع البحث
+const GENERIC = new Set(
+  ("مذكره مذكرات درس دروس اختبار اختبارات فرض فروض تمرين تمارين ملخص حل حلول " +
+   "في من عن علي مع حول سنه مستوي طور اولي ثانيه ثالثه رابعه خامسه " +
+   "ابتدائي متوسط ثانوي تحضيري pdf word latex").split(" ")
+);
+
+function topicWords(query: string): string[] {
+  const words = normalize(query)
+    .split(/\s+/)
+    .map((w) => w.replace(/^(وال|بال|ال)/, ""))
+    .filter((w) => w.length >= 2);
+  const topic = words.filter((w) => !GENERIC.has(w));
+  return topic.length ? topic : words;
+}
+
+function isRelevant(text: string, words: string[]): boolean {
+  const haystack = normalize(text);
+  const found = words.filter((w) => haystack.includes(w)).length;
+  const needed = words.length <= 3 ? words.length : Math.ceil((words.length * 2) / 3);
+  return found > 0 && found >= needed;
+}
+
+function readableName(url: string): string {
+  const last = url.split(/[?#]/)[0].split("/").pop() || url;
+  try {
+    return decodeURIComponent(last).replace(/[_+]/g, " ");
+  } catch {
+    return last;
+  }
+}
+
+// يستخرج روابط الملفات المباشرة من نتيجة بحث
+function filesFromResult(item: any) {
+  const url = String(item.url || "");
+  const title = String(item.title || "");
+
+  if (ANY_FILE.test(url)) {
+    return [{ url, title: title || readableName(url), context: `${title} ${item.content || ""} ${readableName(url)}` }];
+  }
+
+  const raw = String(item.raw_content || "");
+  const files: { url: string; title: string; context: string }[] = [];
+  const pattern = /(?:\[([^\]\n]{0,200})\]\()?(https?:\/\/[^\s()<>"'\]]+\.(?:pdf|docx?|tex))(?![a-z0-9])/gi;
+
+  for (const match of raw.matchAll(pattern)) {
+    const label = match[1]?.trim() || "";
+    const name = readableName(match[2]);
+    files.push({
+      url: match[2],
+      title: label.length > 8 ? label : name,
+      context: `${label} ${name}`,
+    });
+  }
+
+  return files;
+}
+
+async function searchWeb(
+  tavilyKey: string,
+  searchQuery: string
+): Promise<any[]> {
+  const response = await fetch("https://api.tavily.com/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      api_key: tavilyKey,
+      query: searchQuery.slice(0, 390),
+      search_depth: "advanced",
+      max_results: 20,
+      include_answer: false,
+      include_raw_content: "markdown",
+      exclude_domains: BLOCKED,
+    }),
+    signal: AbortSignal.timeout(25000),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    console.error("Tavily API error:", response.status, await response.text());
+    throw new Error(`خطأ محرك البحث (${response.status})`);
+  }
+
+  return (await response.json()).results || [];
+}
 
 async function searchChannel(channel: string, query: string, format: string) {
+  const words = topicWords(query);
   const response = await fetch(
-    `https://t.me/s/${channel}?q=${encodeURIComponent(query)}`,
+    `https://t.me/s/${channel}?q=${encodeURIComponent(
+      // نرسل الكلمات كما كتبها المستخدم، دون الكلمات العامة
+      query.split(/\s+/).filter((w) => !GENERIC.has(normalize(w))).join(" ") || query
+    )}`,
     {
       headers: { Accept: "text/html" },
       signal: AbortSignal.timeout(8000),
@@ -105,7 +202,6 @@ async function searchChannel(channel: string, query: string, format: string) {
   }
 
   const html = await response.text();
-  const words = normalize(query).split(/\s+/).filter((w) => w.length >= 3);
 
   return html
     .split('data-post="')
@@ -119,14 +215,12 @@ async function searchChannel(channel: string, query: string, format: string) {
         block.match(/tgme_widget_message_document_title[^>]*>([\s\S]*?)<\/div>/)?.[1] || ""
       );
 
-      const haystack = normalize(`${fileName} ${text}`);
-      const matches = words.filter((w) => haystack.includes(w)).length;
-
-      if (FORMATS[format] && !FORMATS[format].test(fileName)) {
+      // ملفات فقط، بالصيغة المطلوبة
+      if (!(FORMATS[format] || ANY_FILE).test(fileName)) {
         return null;
       }
 
-      if (!id || matches === 0 || matches < Math.ceil(words.length / 2)) {
+      if (!id || !isRelevant(`${fileName} ${text}`, words)) {
         return null;
       }
 
@@ -179,7 +273,7 @@ export async function POST(request: NextRequest) {
     const task = String(body.task || "بحث موارد").trim();
     const stage = String(body.stage || profile.stage || "").trim();
     const level = String(body.level || "").trim();
-    const subject = String(body.subject || profile.subject || "").trim();
+    const subject = String(body.subject || "").trim();
     const format = ["pdf", "word", "latex"].includes(body.format)
       ? String(body.format)
       : "";
@@ -204,81 +298,50 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const searchQuery = [
-      query,
-      stage,
-      level,
-      subject,
-      "التعليم في الجزائر",
-      "موارد تعليمية",
-      { pdf: "PDF", word: "Word docx", latex: "LaTeX tex" }[format],
-    ]
-      .filter(Boolean)
-      .join(" ");
+    const base = [query, subject, level, stage].filter(Boolean).join(" ");
+    const extensions =
+      ({ pdf: ["PDF"], word: ["Word docx"], latex: ["LaTeX tex"] } as Record<string, string[]>)[format] ||
+      ["PDF تحميل", "Word docx تحميل"];
 
-    const telegramSearch = searchTelegram(query, format);
+    const [telegramResults, ...web] = await Promise.all([
+      searchTelegram(query, format),
+      ...extensions.map((ext) =>
+        searchWeb(tavilyKey, `${base} ${ext}`).catch((error) => {
+          console.error("Web search error:", error);
+          return null;
+        })
+      ),
+    ]);
 
-    let tavilyResponse: Response;
-
-    try {
-      tavilyResponse = await fetch(
-        "https://api.tavily.com/search",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            api_key: tavilyKey,
-            query: searchQuery,
-            search_depth: "advanced",
-            topic: "general",
-            max_results: 10,
-            include_answer: false,
-            include_raw_content: false,
-          }),
-          cache: "no-store",
-        }
-      );
-    } catch {
-      throw new Error("تعذر الوصول إلى خدمة البحث. تحقق من الاتصال بالإنترنت.");
+    if (web.every((list) => list === null) && !telegramResults.length) {
+      throw new Error("تعذر الوصول إلى خدمة البحث. حاول مجدداً.");
     }
 
-    if (!tavilyResponse.ok) {
-      const errorText = await tavilyResponse.text();
-
-      console.error(
-        "Tavily API error:",
-        tavilyResponse.status,
-        errorText
-      );
-
-      throw new Error(
-        `خطأ محرك البحث (${tavilyResponse.status}): ${errorText.slice(0, 300)}`
-      );
-    }
-
-    const searchData = await tavilyResponse.json();
-
-    const webResults = (searchData.results || [])
-      .filter((item: any) => item.url && item.title)
-      .map((item: any) => ({
-        title: String(item.title).slice(0, 500),
-        url: String(item.url),
-        content: String(item.content || "").slice(0, 5000),
-        score: Number(item.score || 0),
+    const words = topicWords(query);
+    const seen = new Set<string>();
+    const webResults = web
+      .flatMap((list) => list || [])
+      .flatMap((item: any) =>
+        filesFromResult(item).map((file) => ({ ...file, score: Number(item.score || 0) }))
+      )
+      .filter((file) => {
+        if (seen.has(file.url)) return false;
+        if (!(FORMATS[format] || ANY_FILE).test(file.url)) return false;
+        if (BLOCKED.some((d) => new RegExp(`//([^/]*\\.)?${d.replace(".", "\\.")}/`).test(file.url))) return false;
+        if (!isRelevant(file.context, words)) return false;
+        seen.add(file.url);
+        return true;
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 20)
+      .map((file) => ({
+        title: file.title.slice(0, 300),
+        url: file.url,
+        content: `📄 ملف ${file.url.match(ANY_FILE)?.[1].toUpperCase()} من ${new URL(file.url).hostname}`,
+        score: file.score,
       }));
 
-    // الروابط المباشرة للصيغة المطلوبة تظهر أولاً
-    if (format) {
-      webResults.sort(
-        (a: any, b: any) =>
-          Number(FORMATS[format].test(b.url)) -
-          Number(FORMATS[format].test(a.url))
-      );
-    }
-
-    const results = [...(await telegramSearch), ...webResults];
+    const results = [...telegramResults, ...webResults];
 
     let savedCount = 0;
 
