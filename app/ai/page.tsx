@@ -35,6 +35,7 @@ export default function AIPage() {
   const [level, setLevel] = useState("");
   const [subject, setSubject] = useState("الرياضيات");
   const [task, setTask] = useState("بحث موارد");
+  const [format, setFormat] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -74,6 +75,7 @@ export default function AIPage() {
           level,
           subject,
           task,
+          format,
         }),
       });
 
@@ -294,6 +296,23 @@ export default function AIPage() {
               />
             </div>
 
+          </div>
+
+          <div className="mt-5">
+            <label className="mb-2 block font-bold">
+              صيغة الملف
+            </label>
+
+            <select
+              value={format}
+              onChange={(e) => setFormat(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white p-4 outline-none focus:border-emerald-700"
+            >
+              <option value="">كل الصيغ</option>
+              <option value="pdf">PDF</option>
+              <option value="word">Word</option>
+              <option value="latex">LaTeX</option>
+            </select>
           </div>
 
           <div className="mt-7 flex flex-col gap-3 sm:flex-row">
