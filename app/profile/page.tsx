@@ -12,7 +12,7 @@ export default function ProfilePage() {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [stage, setStage] = useState("الثانوي");
-  const [subject, setSubject] = useState("الرياضيات");
+  const [subject, setSubject] = useState("اللغة العربية");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -45,7 +45,7 @@ export default function ProfilePage() {
       );
 
       setStage(profile?.stage || "الثانوي");
-      setSubject(profile?.subject || "الرياضيات");
+      setSubject(profile?.subject || "اللغة العربية");
 
       setLoading(false);
     }
@@ -171,13 +171,36 @@ export default function ProfilePage() {
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
           >
-            <option>الرياضيات</option>
             <option>اللغة العربية</option>
+            <option>الرياضيات</option>
+            <option>العلوم الفيزيائية</option>
+            <option>علوم الطبيعة والحياة</option>
+            <option>التربية العلمية والتكنولوجية</option>
+            <option>اللغة الأمازيغية</option>
             <option>اللغة الفرنسية</option>
+            <option>اللغة الإنجليزية</option>
+            <option>اللغة الإسبانية</option>
+            <option>اللغة الألمانية</option>
+            <option>اللغة الإيطالية</option>
+            <option>التاريخ والجغرافيا</option>
+            <option>الفلسفة</option>
+            <option>العلوم الإسلامية</option>
+            <option>التربية المدنية</option>
+            <option>التسيير المحاسبي والمالي</option>
+            <option>الاقتصاد والمناجمنت</option>
+            <option>القانون</option>
+            <option>الهندسة المدنية</option>
+            <option>الهندسة الكهربائية</option>
+            <option>الهندسة الميكانيكية</option>
+            <option>هندسة الطرائق</option>
+            <option>الإعلام الآلي</option>
+            <option>التربية الفنية</option>
+            <option>التربية الموسيقية</option>
+            <option>التربية البدنية والرياضية</option>
+            <option>أنشطة التربية التحضيرية</option>
+            <option>مواد أخرى</option>
             <option>العلوم الطبيعية</option>
             <option>الفيزياء</option>
-            <option>التاريخ والجغرافيا</option>
-            <option>مواد أخرى</option>
           </select>
 
           <button
