@@ -89,7 +89,7 @@ export default function AIPage() {
 
       setMessage(
         data.total
-          ? `وجدنا ${data.total} ملفاً.`
+          ? `عدد النتائج: ${data.total}.`
           : "لم نجد ملفاً مطابقاً. جرّب كلمات أقل، أو اختر «كل الصيغ»."
       );
     } catch (error) {
@@ -423,7 +423,11 @@ export default function AIPage() {
                     rel="noopener noreferrer"
                     className="rounded-xl bg-emerald-800 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-700"
                   >
-                    {/\.(pdf|docx?|tex)($|[?#])/i.test(item.url) ? "تحميل الملف" : "فتح منشور الملف"}
+                    {/\.(pdf|docx?|tex)($|[?#])|(drive|docs)\.google\.com/i.test(item.url)
+                    ? "تحميل الملف"
+                    : item.url.startsWith("https://t.me/")
+                      ? "فتح منشور الملف"
+                      : "فتح الصفحة"}
                   </a>
 
                   <button
