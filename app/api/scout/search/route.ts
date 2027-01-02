@@ -407,11 +407,41 @@ export async function POST(request: NextRequest) {
       savedCount = saved?.length || 0;
     }
 
+    // موارد المكتبة المعتمدة تظهر أولاً. فشلها لا يوقف البحث.
+    const { data: library, error: libraryError } = await adminClient
+      .from("resources")
+      .select("title, description, source_url, file_url, subject")
+      .eq("is_published", true)
+      .limit(1000);
+
+    if (libraryError) console.error("Library search error:", libraryError.message);
+
+    const libraryResults = (library || [])
+      .filter((item: any) => {
+        const link = String(item.file_url || item.source_url || "");
+        if (!/^https?:\/\//i.test(link)) return false;
+        if (FORMATS[format] && !FORMATS[format].test(link)) return false;
+        if (subject && item.subject && item.subject !== subject) return false;
+        return isRelevant(`${item.title} ${item.description || ""}`, words);
+      })
+      .slice(0, 10)
+      .map((item: any) => ({
+        title: String(item.title),
+        url: String(item.file_url || item.source_url),
+        content: `⭐ من مكتبة EduDz\n${String(item.description || "").slice(0, 300)}`,
+      }));
+
+    const libraryUrls = new Set(libraryResults.map((item) => item.url));
+    const allResults = [
+      ...libraryResults,
+      ...results.filter((item: any) => !libraryUrls.has(item.url)),
+    ];
+
     return NextResponse.json({
       success: true,
       query,
-      results,
-      total: results.length,
+      results: allResults,
+      total: allResults.length,
       saved: savedCount,
       message: "اكتمل البحث بنجاح.",
     });
