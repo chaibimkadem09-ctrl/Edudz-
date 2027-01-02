@@ -289,6 +289,13 @@ export default function TenurePage() {
 
               </details>
 
+              <Link
+                href={`/studio/editor?t=${section.number}`}
+                className="mt-4 block rounded-xl bg-[#123e32] px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-[#1d5947]"
+              >
+                المحرر: قوالب وتوليد ذكي ←
+              </Link>
+
               {/* Link to Resource Library */}
               <Link
                 href={`/resources?q=${encodeURIComponent(section.searchTerm)}`}
