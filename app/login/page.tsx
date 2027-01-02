@@ -324,6 +324,15 @@ export default function LoginPage() {
               </button>
             </form>
 
+            {!isSignup && (
+              <a
+                href="/reset-password"
+                className="mt-4 block text-center text-sm font-bold text-[#174638] underline"
+              >
+                نسيت كلمة المرور؟
+              </a>
+            )}
+
             {message && (
               <div
                 role="status"
