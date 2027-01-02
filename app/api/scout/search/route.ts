@@ -90,6 +90,7 @@ const FORMATS: Record<string, RegExp> = {
   latex: /\.tex(?:$|[?#])/i,
 };
 const ANY_FILE = /\.(pdf|docx?|tex)(?:$|[?#])/i;
+const DRIVE_FILE = /^https:\/\/(drive\.google\.com\/(file\/d\/|open\?id=|uc\?)|docs\.google\.com\/document\/d\/)/i;
 
 const BLOCKED = [
   "youtube.com", "youtu.be", "facebook.com", "tiktok.com", "instagram.com",
@@ -139,15 +140,17 @@ function filesFromResult(item: any) {
 
   const raw = String(item.raw_content || "");
   const files: { url: string; title: string; context: string }[] = [];
-  const pattern = /(?:\[([^\]\n]{0,200})\]\()?(https?:\/\/[^\s()<>"'\]]+\.(?:pdf|docx?|tex))(?![a-z0-9])/gi;
+  const pattern = /(?:\[([^\]\n]{0,200})\]\()?(https?:\/\/(?:(?:drive|docs)\.google\.com\/[^\s()<>"'\]]+|[^\s()<>"'\]]+\.(?:pdf|docx?|tex)(?![a-z0-9])))/gi;
 
   for (const match of raw.matchAll(pattern)) {
+    if (!ANY_FILE.test(match[2]) && !DRIVE_FILE.test(match[2])) continue;
     const label = match[1]?.trim() || "";
     const name = readableName(match[2]);
     files.push({
       url: match[2],
-      title: label.length > 8 ? label : name,
-      context: `${label} ${name}`,
+      title: label.length > 8 ? label : title || name,
+      // عنوان الصفحة يفيد عندما يكون اسم الملف أرقاماً أو رابط Drive
+      context: `${title} ${label} ${name}`,
     });
   }
 
@@ -326,7 +329,12 @@ export async function POST(request: NextRequest) {
       )
       .filter((file) => {
         if (seen.has(file.url)) return false;
-        if (!(FORMATS[format] || ANY_FILE).test(file.url)) return false;
+        // روابط Drive لا تظهر صيغتها، فتُقبل مع «كل الصيغ» فقط
+        if (
+          !(FORMATS[format] || ANY_FILE).test(file.url) &&
+          !(!format && DRIVE_FILE.test(file.url))
+        )
+          return false;
         if (BLOCKED.some((d) => new RegExp(`//([^/]*\\.)?${d.replace(".", "\\.")}/`).test(file.url))) return false;
         if (!isRelevant(file.context, words)) return false;
         seen.add(file.url);
@@ -337,11 +345,32 @@ export async function POST(request: NextRequest) {
       .map((file) => ({
         title: file.title.slice(0, 300),
         url: file.url,
-        content: `📄 ملف ${file.url.match(ANY_FILE)?.[1].toUpperCase()} من ${new URL(file.url).hostname}`,
+        content: `📄 ملف ${file.url.match(ANY_FILE)?.[1].toUpperCase() || "على Google Drive"} من ${new URL(file.url).hostname}`,
         score: file.score,
       }));
 
-    const results = [...telegramResults, ...webResults];
+    // عند قلة الملفات نضيف صفحات ذات صلة يكون التحميل داخلها
+    const pageResults =
+      telegramResults.length + webResults.length >= 8
+        ? []
+        : web
+            .flatMap((list) => list || [])
+            .filter((item: any) => {
+              const url = String(item.url || "");
+              if (!url || seen.has(url) || ANY_FILE.test(url)) return false;
+              if (!isRelevant(`${item.title} ${item.content}`, words)) return false;
+              seen.add(url);
+              return true;
+            })
+            .slice(0, 8)
+            .map((item: any) => ({
+              title: String(item.title || "صفحة تعليمية").slice(0, 300),
+              url: String(item.url),
+              content: `🌐 صفحة حول الموضوع، قد يكون التحميل داخلها\n${String(item.content || "").slice(0, 300)}`,
+              score: Number(item.score || 0),
+            }));
+
+    const results = [...telegramResults, ...webResults, ...pageResults];
 
     let savedCount = 0;
 
