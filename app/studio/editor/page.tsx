@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { supabase } from "../../../lib/supabase";
 
 const STORE = "edudz_editor_html";
 
@@ -30,6 +31,79 @@ const TEMPLATES: Record<string, string> = {
   "سلم تنقيط": `${head("الإجابة النموذجية وسلم التنقيط")}
 <table><tbody><tr><th>التمرين</th><th>عناصر الإجابة</th><th>العلامة</th></tr>
 <tr><td>الأول</td><td></td><td></td></tr><tr><td>الثاني</td><td></td><td></td></tr><tr><td>المجموع</td><td></td><td>20</td></tr></tbody></table>`,
+};
+
+const blank = "<p>..........</p>";
+const parts = (title: string, names: string[]) =>
+  head(title) + names.map((n) => `<h2>${n}</h2>${blank}`).join("");
+const grid = (title: string, cols: string[], rows: string[]) =>
+  `${head(title)}<table><tbody><tr>${cols.map((c) => `<th>${c}</th>`).join("")}</tr>${rows
+    .map((r) => `<tr><td>${r}</td>${"<td></td>".repeat(cols.length - 1)}</tr>`)
+    .join("")}</tbody></table>`;
+
+// قوالب مقترحة لفضاء الترسيم، وليست نماذج رسمية
+Object.assign(TEMPLATES, {
+  "درس نموذجي": parts("درس نموذجي", ["الكفاءة المستهدفة", "الوضعية الانطلاقية", "بناء التعلمات", "الاستثمار", "التقويم الختامي"]),
+  "عرض حال": parts("عرض حال لحل واجب", ["تقديم الواجب وأهدافه", "المكتسبات القبلية", "ملاحظات حول إنجاز التلاميذ", "طريقة الحل وسلم التنقيط", "الأخطاء المسجلة", "المعالجة المقترحة", "خلاصة"]),
+  "شبكة تصحيح": grid("شبكة التصحيح", ["المعيار", "المؤشرات", "العلامة"], ["الملاءمة", "سلامة استعمال أدوات المادة", "الانسجام", "الإتقان"]),
+  "تحليل الأخطاء": grid("تشخيص الأخطاء ومعالجتها", ["الخطأ", "سببه المحتمل", "المعالجة", "التلاميذ المعنيون"], ["", "", "", ""]),
+  "ملف الترسيم": grid("قائمة مراجعة ملف الترسيم", ["الوثيقة", "متوفرة", "ملاحظات"], ["التوزيع السنوي", "المذكرات", "دفتر النصوص", "دفتر التنقيط", "نماذج الفروض والاختبارات وتصحيحها"]),
+});
+
+Object.assign(TEMPLATES, {
+  "درس": parts("درس", ["أهداف الدرس", "المكتسبات القبلية", "وضعية الانطلاق", "عرض الدرس", "أمثلة", "الخلاصة", "تطبيق"]),
+  "سلسلة تمارين": parts("سلسلة تمارين", ["التمرين الأول", "التمرين الثاني", "التمرين الثالث", "الحلول"]),
+});
+
+// تحويل نص الذكاء الاصطناعي إلى عناوين وقوائم وجداول، بعد تعطيل أي وسوم
+function toHtml(text: string) {
+  const inline = (v: string) =>
+    v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  let html = "";
+  let open = "";
+  const switchTo = (tag: string) => {
+    if (open === tag) return;
+    if (open) html += open === "table" ? "</tbody></table>" : `</${open}>`;
+    if (tag) html += tag === "table" ? "<table><tbody>" : `<${tag}>`;
+    open = tag;
+  };
+  text.split("\n").forEach((raw) => {
+    const line = raw.trim();
+    const heading = line.match(/^(#{1,4})\s+(.*)/);
+    const bullet = line.match(/^[-*•]\s+(.*)/);
+    const number = line.match(/^\d+[.)]\s+(.*)/);
+    if (line.startsWith("|")) {
+      if (/^[|\s:-]+$/.test(line)) return;
+      switchTo("table");
+      html += `<tr>${line.replace(/^\||\|$/g, "").split("|").map((c) => `<td>${inline(c.trim())}</td>`).join("")}</tr>`;
+    } else if (bullet || number) {
+      switchTo(bullet ? "ul" : "ol");
+      html += `<li>${inline((bullet || number)![1])}</li>`;
+    } else {
+      switchTo("");
+      if (heading) {
+        const level = heading[1].length === 1 ? 1 : 2;
+        html += `<h${level}>${inline(heading[2])}</h${level}>`;
+      } else if (line) html += `<p>${inline(line)}</p>`;
+    }
+  });
+  switchTo("");
+  return html;
+}
+
+const LEVELS: Record<string, string[]> = {
+  "التحضيري": ["التربية التحضيرية"],
+  "الابتدائي": ["الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة"].map((n) => `السنة ${n} ابتدائي`),
+  "المتوسط": ["الأولى", "الثانية", "الثالثة", "الرابعة"].map((n) => `السنة ${n} متوسط`),
+  "الثانوي": ["الأولى", "الثانية", "الثالثة"].map((n) => `السنة ${n} ثانوي`),
+};
+const AI_TYPES = ["مذكرة درس", "درس", "سلسلة تمارين", "فرض", "اختبار", "سلم تنقيط", "عرض حال"];
+
+// ربط أرقام محاور فضاء الترسيم بالقوالب
+const TENURE: Record<string, string> = {
+  "01": "درس نموذجي", "02": "مذكرة درس", "03": "عرض حال",
+  "04": "شبكة تصحيح", "05": "تحليل الأخطاء", "06": "ملف الترسيم",
 };
 
 // تنظيف المحتوى المستورد من أي شيفرة
@@ -98,6 +172,47 @@ const DOC_CSS = `
 export default function StudioEditorPage() {
   const sheet = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState("");
+  const [type, setType] = useState("مذكرة درس");
+  const [stage, setStage] = useState("المتوسط");
+  const [level, setLevel] = useState(LEVELS["المتوسط"][0]);
+  const [subject, setSubject] = useState("");
+  const [topic, setTopic] = useState("");
+  const [useCurrent, setUseCurrent] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  async function generate() {
+    if (!subject.trim() || !topic.trim()) return setMessage("اكتب المادة وموضوع الوثيقة.");
+    setLoading(true);
+    setMessage("جارٍ التوليد، قد يستغرق ذلك دقيقة...");
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول أولاً لاستعمال التوليد.");
+      const source = useCurrent ? (sheet.current?.innerText || "").slice(0, 4000) : "";
+      const response = await fetch("/api/studio/generate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${data.session.access_token}`,
+        },
+        body: JSON.stringify({
+          type, stage, level, subject, difficulty: "متوسط",
+          prompt: source
+            ? `${topic.slice(0, 1500)}\n\nاعتمد على الوثيقة التالية:\n${source}`
+            : topic.slice(0, 1500),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "تعذر التوليد.");
+      // يُضاف الناتج في آخر الورقة دون محو ما كتبه الأستاذ
+      sheet.current?.insertAdjacentHTML("beforeend", `<hr>${toHtml(result.content)}`);
+      save();
+      setMessage("أُضيف المحتوى في آخر الورقة. راجعه وتحقق من صحته قبل استعماله.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "تعذر التوليد.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   function setContent(html: string) {
     if (!sheet.current) return;
@@ -114,8 +229,20 @@ export default function StudioEditorPage() {
   }
 
   useEffect(() => {
+    const key = new URLSearchParams(window.location.search).get("t");
+    const requested = key ? TEMPLATES[TENURE[key]] : undefined;
     const generated = localStorage.getItem("edudz_studio_result");
-    if (generated) {
+    if (requested) {
+      const saved = localStorage.getItem(STORE);
+      if (sheet.current) sheet.current.innerHTML = clean(saved || requested);
+      // لا نمحو عملاً محفوظاً دون موافقة المستخدم
+      if (saved && window.confirm("فتح قالب جديد سيستبدل عملك المحفوظ. هل تريد المتابعة؟")) {
+        setContent(requested);
+      } else if (!saved) {
+        save();
+      }
+      window.history.replaceState(null, "", window.location.pathname);
+    } else if (generated) {
       const div = document.createElement("div");
       generated.split("\n").forEach((line) => {
         const p = document.createElement("p");
@@ -202,6 +329,31 @@ ${toTex(sheet.current)}
             <button className={btn} onClick={saveWord}>Word</button>
             <button className={btn} onClick={saveLatex}>LaTeX</button>
           </div>
+
+          <fieldset className="grid gap-2 rounded-2xl border border-amber-600/40 bg-white p-4 sm:grid-cols-2">
+            <legend className="px-2 font-black text-emerald-900">توليد بالذكاء الاصطناعي</legend>
+            <select aria-label="نوع الوثيقة" className={btn} value={type} onChange={(e) => setType(e.target.value)}>
+              {AI_TYPES.map((v) => <option key={v}>{v}</option>)}
+            </select>
+            <input aria-label="المادة" placeholder="المادة" className={btn} value={subject} onChange={(e) => setSubject(e.target.value)} />
+            <select aria-label="الطور" className={btn} value={stage}
+              onChange={(e) => { setStage(e.target.value); setLevel(LEVELS[e.target.value][0]); }}>
+              {Object.keys(LEVELS).map((v) => <option key={v}>{v}</option>)}
+            </select>
+            <select aria-label="المستوى" className={btn} value={level} onChange={(e) => setLevel(e.target.value)}>
+              {LEVELS[stage].map((v) => <option key={v}>{v}</option>)}
+            </select>
+            <textarea aria-label="الموضوع" placeholder="الموضوع وتفاصيل الطلب، مثل: التركيب الضوئي مع تمرينين"
+              className={`${btn} font-normal sm:col-span-2`} rows={3} value={topic} onChange={(e) => setTopic(e.target.value)} />
+            <label className="flex items-center gap-2 sm:col-span-2">
+              <input type="checkbox" checked={useCurrent} onChange={(e) => setUseCurrent(e.target.checked)} />
+              اعتمد على محتوى الورقة الحالية
+            </label>
+            <button disabled={loading} onClick={generate}
+              className="rounded-lg bg-emerald-900 px-4 py-3 font-bold text-white disabled:opacity-50 sm:col-span-2">
+              {loading ? "جارٍ التوليد..." : "ولّد"}
+            </button>
+          </fieldset>
 
           <p role="status" className="text-sm text-slate-700">
             {message || "اضغط داخل الورقة للتعديل. يُحفظ عملك تلقائياً في هذا المتصفح."}
